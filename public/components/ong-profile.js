@@ -616,6 +616,8 @@ function renderizarPerfil(osc) {
         botaoDenunciarOsc.dataset.reportId = String(osc.id);
         botaoDenunciarOsc.hidden = osc.status !== "ATIVA" || osc.arquivada === true;
     }
+    const botaoDoar = document.getElementById("efetuar-doacao");
+    if (botaoDoar) botaoDoar.hidden = osc.temContaStripe !== true;
     document.title = `${textoLimpo(osc.nome) || "Organização"} | Porto Ajuda`;
     const avisoStatus = document.getElementById("estado-status-osc");
     avisoStatus.hidden = osc.status !== "INATIVA" && !osc.arquivada;
@@ -1317,6 +1319,8 @@ function resetarConteudoPublico() {
     verificacaoConteudoPublicoConcluida = false;
     membroOscConfirmado = false;
     verificacaoMembroOscConcluida = false;
+    const botaoStripe = document.getElementById("criar-stripe");
+    if (botaoStripe) botaoStripe.hidden = true;
     for (const id of ["aba-conteudo", "aba-membros", "aba-dados"]) {
         const aba = document.getElementById(id);
         aba.hidden = true;
@@ -2302,7 +2306,7 @@ async function configurarGestao() {
                     aoConfirmar: async () => {
                         const resposta = await requisicaoAutenticada(`/osc/${oscAtual.id}`, { method: "DELETE" });
                         if (!resposta?.ok) throw new Error(await mensagemErroApi(resposta, "excluir organização"));
-                        window.location.assign("/pages/oscs-page.html");
+                        window.location.assign("/catalogo");
                     }
                 });
             } catch (erro) {
@@ -2337,6 +2341,8 @@ async function podeLerPerfilPrivadoComoAdmin() {
 }
 
 async function carregarPermissoes(id, organizacoesCarregadas = null) {
+    const botaoStripe = document.getElementById("criar-stripe");
+    if (botaoStripe) botaoStripe.hidden = true;
     if (obterEstadoSessao() === "anonymous") {
         definirAcessoAbasPrivadas(false);
         return;
@@ -2350,6 +2356,9 @@ async function carregarPermissoes(id, organizacoesCarregadas = null) {
             return;
         }
         const vinculo = organizacoes.find((osc) => Number(osc.id) === Number(id));
+        if (botaoStripe) {
+            botaoStripe.hidden = vinculo?.cargo !== "CRIADOR" || oscAtual?.arquivada === true;
+        }
         if (!vinculo?.cargo || oscAtual?.arquivada) {
             definirAcessoAbasPrivadas(false);
             if (vinculo && oscAtual?.arquivada) await configurarGestao();
@@ -2461,6 +2470,18 @@ function fecharModalDoacao() {
 }
 
 botaoDoar.addEventListener("click", () => {
+    if (obterEstadoSessao() !== "authenticated") {
+        const textoOriginal = botaoDoar.dataset.textoOriginal || botaoDoar.textContent;
+        botaoDoar.dataset.textoOriginal = textoOriginal;
+        botaoDoar.textContent = "Necessário estar logado";
+        botaoDoar.classList.add("doacao-login-alerta");
+        window.clearTimeout(botaoDoar.timerAvisoLogin);
+        botaoDoar.timerAvisoLogin = window.setTimeout(() => {
+            botaoDoar.textContent = textoOriginal;
+            botaoDoar.classList.remove("doacao-login-alerta");
+        }, 3000);
+        return;
+    }
     overflowAnterior = document.body.style.overflow;
     campoValorDoacao.value = "5.00";
     modalDoacao.hidden = false;
@@ -2527,6 +2548,14 @@ async function iniciarCheckoutDoacao() {
         botaoConfirmar.textContent = "Confirmar";
     }
 }
+
+document.getElementById("criar-stripe")?.addEventListener("click", () => {
+    if (!oscAtual?.id) return;
+    const botao = document.getElementById("criar-stripe");
+    botao.disabled = true;
+    botao.textContent = "Aguarde...";
+    window.location.assign(`${API_URL.replace(/\/+$/, "")}/stripe/account-link?oscId=${encodeURIComponent(oscAtual.id)}`);
+});
 
 document.addEventListener("keydown", evento => {
     if (modalDoacao.hidden) return;

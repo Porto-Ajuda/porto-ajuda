@@ -12,7 +12,12 @@ public class StripeConfig {
 
     @Bean
     public StripeClient stripeClient(
-            @Value("${SECRET_KEY}") String apiKey) {
+            @Value("${STRIPE_SECRET_KEY:}") String stripeSecretKey,
+            @Value("${SECRET_KEY:}") String legacySecretKey) {
+
+        String apiKey = stripeSecretKey == null || stripeSecretKey.isBlank()
+                ? legacySecretKey
+                : stripeSecretKey;
 
         if (apiKey == null || apiKey.isBlank()) {
             throw new IllegalStateException(

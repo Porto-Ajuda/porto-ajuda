@@ -18,6 +18,7 @@ import org.mockito.Mockito;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.server.ResponseStatusException;
 
 class CampaignDonationPaymentServiceTest {
@@ -25,7 +26,7 @@ class CampaignDonationPaymentServiceTest {
     private final CampaignCheckoutGateway gateway=mock(CampaignCheckoutGateway.class);
     private final Instant now=Instant.parse("2026-11-18T12:00:00Z");
     private final CampaignDonationPaymentService service=new CampaignDonationPaymentService(jdbc,gateway,
-            Clock.fixed(now,ZoneOffset.UTC),"sk_test_mock","whsec_test_mock",true);
+            Clock.fixed(now,ZoneOffset.UTC),"sk_test_mock","","whsec_test_mock",true);
     private final Usuario donor=mock(Usuario.class);
 
     @BeforeEach void setup(){
@@ -57,14 +58,22 @@ class CampaignDonationPaymentServiceTest {
         var error=assertThrows(ResponseStatusException.class,()->service.checkout("quote-test",donor,false));
         assertEquals(400,error.getStatusCode().value());verifyNoInteractions(jdbc,gateway);
     }
+
+    @Test void fallsBackToLegacySecretOnlyWhenTheDocumentedStripeKeyIsBlank(){
+        var fallback=new CampaignDonationPaymentService(jdbc,gateway,Clock.fixed(now,ZoneOffset.UTC),"","sk_test_legacy","",false);
+        var preferred=new CampaignDonationPaymentService(jdbc,gateway,Clock.fixed(now,ZoneOffset.UTC),"sk_test_preferred","sk_test_legacy","",false);
+
+        assertEquals("sk_test_legacy",ReflectionTestUtils.getField(fallback,"stripeSecretKey"));
+        assertEquals("sk_test_preferred",ReflectionTestUtils.getField(preferred,"stripeSecretKey"));
+    }
     @Test void disabledCheckoutFlagBlocksExternalStripeCalls(){
-        var disabled=new CampaignDonationPaymentService(jdbc,gateway,Clock.fixed(now,ZoneOffset.UTC),"sk_test_mock","whsec_test_mock",false);
+        var disabled=new CampaignDonationPaymentService(jdbc,gateway,Clock.fixed(now,ZoneOffset.UTC),"sk_test_mock","","whsec_test_mock",false);
         var error=assertThrows(ResponseStatusException.class,()->disabled.checkout("quote-test",donor,true));
         assertEquals(503,error.getStatusCode().value());verifyNoInteractions(jdbc,gateway);
     }
 
     @Test void paymentAvailabilityAllowsTestQuoteButClearlyDisablesCheckout(){
-        var disabled=new CampaignDonationPaymentService(jdbc,gateway,Clock.fixed(now,ZoneOffset.UTC),"sk_test_mock","",false);
+        var disabled=new CampaignDonationPaymentService(jdbc,gateway,Clock.fixed(now,ZoneOffset.UTC),"sk_test_mock","","",false);
         when(jdbc.queryForObject(contains("EXISTS(SELECT 1 FROM donation_fee_rules"),eq(Boolean.class))).thenReturn(true);
         doAnswer(inv->{
             @SuppressWarnings("rawtypes") RowMapper mapper=inv.getArgument(1);ResultSet rs=mock(ResultSet.class);
@@ -80,7 +89,7 @@ class CampaignDonationPaymentServiceTest {
     }
 
     @Test void paymentAvailabilityExplainsMissingConnectedAccountAndDisabledCheckout(){
-        var disabled=new CampaignDonationPaymentService(jdbc,gateway,Clock.fixed(now,ZoneOffset.UTC),"sk_test_mock","",false);
+        var disabled=new CampaignDonationPaymentService(jdbc,gateway,Clock.fixed(now,ZoneOffset.UTC),"sk_test_mock","","",false);
         when(jdbc.queryForObject(contains("EXISTS(SELECT 1 FROM donation_fee_rules"),eq(Boolean.class))).thenReturn(true);
         doAnswer(inv->{
             @SuppressWarnings("rawtypes") RowMapper mapper=inv.getArgument(1);ResultSet rs=mock(ResultSet.class);

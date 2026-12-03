@@ -21,6 +21,7 @@ import com.portoajuda.aplicacao_osc.enums.StatusOsc;
 import com.portoajuda.aplicacao_osc.repository.OscMembrosRepository;
 import com.portoajuda.aplicacao_osc.repository.OscRepository;
 import com.portoajuda.aplicacao_osc.repository.RoleRepository;
+import com.portoajuda.aplicacao_osc.repository.StripeAccountRepository;
 import com.portoajuda.aplicacao_osc.repository.UsuarioRepository;
 import com.portoajuda.aplicacao_osc.utils.Cnpj;
 import com.portoajuda.aplicacao_osc.utils.Email;
@@ -78,6 +79,8 @@ public class OscService {
     private VerificacaoRepresentanteService verificationService;
     @Autowired(required = false)
     private ManagedImageCleanupService managedImageCleanup;
+    @Autowired(required = false)
+    private StripeAccountRepository stripeAccountRepository;
 
     // =====================================================
     // PERMISSÕES
@@ -852,7 +855,7 @@ public class OscService {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Organização não encontrada.");
         }
 
-        return OscPerfilDTO.de(osc);
+        return OscPerfilDTO.de(osc, temContaStripe(osc.getId()));
     }
 
     @Transactional(readOnly = true)
@@ -877,7 +880,7 @@ public class OscService {
                             ? AdminPermission.ORG_DEACTIVATE
                             : AdminPermission.ORG_REACTIVATE;
             boolean podeAdministrarStatus = adminAuthorization.hasPermission(authentication, statusPermission);
-            return OscPerfilDTO.dePrivado(osc, false, podeAdministrarStatus);
+            return OscPerfilDTO.dePrivado(osc, false, podeAdministrarStatus, temContaStripe(osc.getId()));
         }
 
         CargoOsc cargo = obterCargoUsuario(osc, solicitante);
@@ -887,7 +890,15 @@ public class OscService {
             podeAlterarStatus = podeAlterarStatus
                     && (origem == null || origem == OrigemDesativacao.ONG);
         }
-        return OscPerfilDTO.dePrivado(osc, podeAlterarStatus, false);
+        return OscPerfilDTO.dePrivado(osc, podeAlterarStatus, false, temContaStripe(osc.getId()));
+    }
+
+    private boolean temContaStripe(Integer oscId) {
+        return stripeAccountRepository != null
+                && stripeAccountRepository.findByOscId(oscId)
+                        .map(account -> account.getStripeAccountId() != null
+                                && !account.getStripeAccountId().isBlank())
+                        .orElse(false);
     }
 
     @Transactional(readOnly = true)

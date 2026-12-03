@@ -59,6 +59,7 @@ test("legacy donation links land in the catalog and management cards use theme v
     assert.doesNotMatch(home, /href="\/doacao-ong"/);
 });
 
+
 test("obsolete contribution stub is retired while the canonical donation catalog remains linked", async () => {
     const pageController = await file("backend/src/main/java/com/portoajuda/aplicacao_osc/controller/PageController.java");
     const vercel = await file("vercel.json");

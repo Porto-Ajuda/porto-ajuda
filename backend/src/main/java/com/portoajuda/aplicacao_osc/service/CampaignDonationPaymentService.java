@@ -32,11 +32,13 @@ public class CampaignDonationPaymentService {
     private final boolean paymentsEnabled;
 
     public CampaignDonationPaymentService(JdbcTemplate jdbc,CampaignCheckoutGateway checkout,Clock clock,
-            @Value("${SECRET_KEY}") String stripeSecretKey,
+            @Value("${STRIPE_SECRET_KEY:}") String stripeSecretKey,
+            @Value("${SECRET_KEY:}") String legacySecretKey,
             @Value("${STRIPE_CAMPAIGN_WEBHOOK_SECRET:}") String webhookSecret,
             @Value("${app.donations.campaign-payments-enabled:false}") boolean paymentsEnabled) {
         this.jdbc=jdbc;this.checkout=checkout;this.mapper=new ObjectMapper();this.clock=clock;
-        this.stripeSecretKey=stripeSecretKey;this.webhookSecret=webhookSecret;this.paymentsEnabled=paymentsEnabled;
+        this.stripeSecretKey=stripeSecretKey==null||stripeSecretKey.isBlank()?legacySecretKey:stripeSecretKey;
+        this.webhookSecret=webhookSecret;this.paymentsEnabled=paymentsEnabled;
     }
 
     @Transactional(readOnly=true)

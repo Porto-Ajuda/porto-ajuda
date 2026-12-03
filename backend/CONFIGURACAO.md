@@ -47,6 +47,14 @@ Remove-Item Env:PORTO_AJUDA_SMOKE_CONFIRM_DEVELOPMENT_DATABASE -ErrorAction Sile
 
 Não defina essas variáveis no serviço de produção. Não use o perfil para aplicar schema ou executar migrações.
 
+## Doações avulsas e webhook Stripe
+
+Antes de iniciar o backend com a versão que persiste doações avulsas, revise e aplique manualmente `src/main/resources/db/manual/20261123_direct_donation_stripe.sql` no PostgreSQL configurado. O Hibernate está em modo `validate` e não executa essa migração. A migração deve preservar os dados PIX antigos e permitir que novos checkouts Stripe não preencham campos específicos de PIX.
+
+Configure `STRIPE_SECRET_KEY` (a chave secreta da Stripe) no backend. O nome `SECRET_KEY` permanece aceito como compatibilidade legada. Configure também `STRIPE_DONATION_WEBHOOK_SECRET` para o signing secret do endpoint de doações e `STRIPE_CAMPAIGN_WEBHOOK_SECRET` para campanhas. Não coloque signing secrets no frontend nem os registre em logs.
+
+No Stripe, cadastre `https://<APP_BACKEND_URL>/stripe/donation-webhook` como endpoint de eventos de contas conectadas para `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed` e `checkout.session.expired`. A assinatura é verificada no corpo bruto recebido; eventos repetidos são deduplicados por ID. Sem o signing secret, o endpoint de doações retorna indisponível e não confirma pagamentos.
+
 ## Railway
 
 O repositorio nao contem arquivo versionado de configuracao Railway. Cadastre `DB_URL`, `DB_USER` e `DB_PASSWORD` no painel de variaveis do servico. A execucao local e o deploy usam a mesma configuracao PostgreSQL, sem alternancia por perfil.
