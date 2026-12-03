@@ -56,7 +56,11 @@ public final class AdminPermissionCatalog {
                 AdminPermission.ENTITY_READ,
                 AdminPermission.POINTS_READ,
                 AdminPermission.AUDIT_READ_CASE,
-                AdminPermission.SESSION_REVOKE_SELF));
+                AdminPermission.SESSION_REVOKE_SELF,
+                AdminPermission.SOCIAL_NEWS_READ,
+                AdminPermission.SOCIAL_NEWS_MODERATE,
+                AdminPermission.SOCIAL_NEWS_CURATE,
+                AdminPermission.SOCIAL_NEWS_REFRESH));
         result.put(AdminProfile.MODERATOR, Set.of(
                 AdminPermission.DASHBOARD_READ,
                 AdminPermission.ORG_READ,
@@ -67,7 +71,10 @@ public final class AdminPermissionCatalog {
                 AdminPermission.SUPPORT_READ,
                 AdminPermission.SUPPORT_MANAGE,
                 AdminPermission.AUDIT_READ_CASE,
-                AdminPermission.SESSION_REVOKE_SELF));
+                AdminPermission.SESSION_REVOKE_SELF,
+                AdminPermission.SOCIAL_NEWS_READ,
+                AdminPermission.SOCIAL_NEWS_MODERATE,
+                AdminPermission.SOCIAL_NEWS_CURATE));
         result.put(AdminProfile.AUDITOR, Set.of(
                 AdminPermission.DASHBOARD_READ,
                 AdminPermission.ORG_READ,
@@ -79,7 +86,8 @@ public final class AdminPermissionCatalog {
                 AdminPermission.POINTS_READ,
                 AdminPermission.AUDIT_READ_GLOBAL,
                 AdminPermission.FINANCE_SUMMARY_READ,
-                AdminPermission.SESSION_REVOKE_SELF));
+                AdminPermission.SESSION_REVOKE_SELF,
+                AdminPermission.SOCIAL_NEWS_READ));
         return Map.copyOf(result);
     }
 }

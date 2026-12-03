@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="200" viewBox="0 0 320 200" fill="none" color="#EFBB48" aria-hidden="true" focusable="false">
+  <!-- Lucide icon: graduation-cap. Copyright (c) 2026 Lucide Icons and Contributors; ISC License. See LICENSE-LUCIDE.txt. -->
+  <rect x="0" y="0" width="320" height="200" fill="#281447"/>
+  <circle cx="160" cy="100" r="44" fill="none" stroke="#EFBB48" stroke-width="2.5"/>
+  <g transform="translate(136 76) scale(2)" fill="none" stroke="#EFBB48" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+<path d="M21.42 10.922a1 1 0 0 0-.019-1.838L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.832l8.57 3.908a2 2 0 0 0 1.66 0z" />
+  <path d="M22 10v6" />
+  <path d="M6 12.5V16a6 3 0 0 0 12 0v-3.5" />
+  </g>
+</svg>

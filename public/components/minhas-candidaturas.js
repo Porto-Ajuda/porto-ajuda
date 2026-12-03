@@ -1,8 +1,10 @@
 import { fetchAutenticado } from "./api.js";
+import { formatDurationHours } from "./volunteer-duration.js";
 import { getAPI_URL } from "./modoBack.js";
 import { obterTokenCSRF } from "./auth.js";
 import { confirmarAcao } from "./confirm-modal.js";
 import { definirAbaDisponivel } from "./abas-perfil.js";
+import { baixarBlobPdf, caminhoVisualizacaoCertificado, obterCertificadoPdf } from "./certificado-pdf.js";
 
 const API = getAPI_URL();
 const PAGE_SIZE = 10;
@@ -62,7 +64,7 @@ function cardCandidatura(item) {
     article.append(header, ngo, details, applied);
     if (item.status === "CONCLUIDA") {
         article.append(linhaMeta("Conclusão registrada em", dataPt(item.dataConclusao)));
-        if (item.horasRealizadas != null) article.append(linhaMeta("Horas efetivamente realizadas", String(item.horasRealizadas)));
+        if (item.horasRealizadas != null) article.append(linhaMeta("Horas efetivamente realizadas", formatDurationHours(item.horasRealizadas) || "Indisponível"));
     }
     if (item.mensagem) {
         const message = document.createElement("p");
@@ -89,15 +91,42 @@ function cardCandidatura(item) {
         actions.append(cancel);
     }
     if (item.status === "CONCLUIDA" && item.certificadoDisponivel) {
-        const certificate = document.createElement("a");
-        certificate.href = `${API.replace(/\/+$/, "")}/usuario/candidaturas/${encodeURIComponent(item.id)}/certificado`;
-        certificate.textContent = "Baixar certificado";
-        certificate.className = "botao botao-secundario";
-        actions.append(certificate);
+        const baixar = document.createElement("button");
+        baixar.type = "button";
+        baixar.className = "botao certificado-botao-baixar";
+        baixar.innerHTML = '<i class="fa-solid fa-download" aria-hidden="true"></i> Baixar certificado';
+        baixar.addEventListener("click", (ev) => {
+            ev.stopPropagation();
+            void baixarCertificado(item.id);
+        });
+        const visualizar = document.createElement("button");
+        visualizar.type = "button";
+        visualizar.className = "botao certificado-botao-visualizar";
+        visualizar.innerHTML = '<i class="fa-solid fa-eye" aria-hidden="true"></i> Visualizar certificado';
+        visualizar.addEventListener("click", (ev) => {
+            ev.stopPropagation();
+            try {
+                window.open(caminhoVisualizacaoCertificado(item.id), "_blank", "noopener,noreferrer");
+            } catch (error) {
+                definirEstado(error?.message || "Não foi possível abrir o certificado. Tente novamente.", true);
+            }
+        });
+        actions.append(baixar, visualizar);
     }
     article.append(actions);
     return article;
 }
+
+async function baixarCertificado(candidaturaId) {
+    try {
+        const blob = await obterCertificadoPdf(candidaturaId);
+        baixarBlobPdf(blob, `certificado-voluntariado-${candidaturaId}.pdf`);
+        definirEstado("");
+    } catch (error) {
+        definirEstado(error?.message || "Não foi possível baixar o certificado. Tente novamente.", true);
+    }
+}
+
 async function carregar(paginaSolicitada = pagina) {
     if (carregando) return;
     carregando = true;

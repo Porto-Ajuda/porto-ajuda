@@ -47,6 +47,7 @@ import java.io.IOException;
 import java.util.Set;
 
 import com.portoajuda.aplicacao_osc.dto.request.RequestPreferenciasAcessibilidadeDTO;
+import com.portoajuda.aplicacao_osc.dto.request.RequestPreferenciaNavegacaoDTO;
 import com.portoajuda.aplicacao_osc.dto.response.ResponsePreferenciasAcessibilidadeDTO;
 import com.portoajuda.aplicacao_osc.entity.PreferenciasAcessibilidade;
 import com.portoajuda.aplicacao_osc.repository.PreferenciasAcessibilidadeRepository;
@@ -598,6 +599,9 @@ public class UsuarioController {
                         preferencias.setTema(dados.tema());
                         preferencias.setAltoContraste(dados.altoContraste());
                         preferencias.setLibras(dados.libras());
+                        if (dados.aplicativoNavegacao() != null) {
+                                preferencias.setAplicativoNavegacao(dados.aplicativoNavegacao());
+                        }
 
                         PreferenciasAcessibilidade salvas = preferenciasAcessibilidadeRepository.save(preferencias);
 
@@ -616,6 +620,39 @@ public class UsuarioController {
                                         .body(ResponsePreferenciasAcessibilidadeDTO.de(
                                                         salvas, causasSalvas, causasPersistidas));
 
+                } catch (NumberFormatException e) {
+                        return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                                        .body(Map.of("mensagem", "Sessão inválida."));
+                }
+        }
+
+        @PutMapping("/preferencias/navegacao")
+        @Transactional
+        public ResponseEntity<?> salvarPreferenciaNavegacao(
+                        @Valid @RequestBody RequestPreferenciaNavegacaoDTO dados,
+                        Authentication authentication) {
+                if (authentication == null || !authentication.isAuthenticated()
+                                || authentication instanceof AnonymousAuthenticationToken) {
+                        return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                                        .body(Map.of("mensagem", "Autenticação necessária."));
+                }
+                try {
+                        Integer usuarioId = Integer.valueOf(authentication.getName());
+                        Usuario usuario = usuarioRepository.findById(usuarioId).orElse(null);
+                        if (usuario == null || !usuario.isEnabled()) {
+                                return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                                                .body(Map.of("mensagem", "Usuário não encontrado ou inativo."));
+                        }
+                        PreferenciasAcessibilidade preferencias = preferenciasAcessibilidadeRepository
+                                        .findByUsuario_Id(usuarioId).orElseGet(() -> {
+                                                PreferenciasAcessibilidade nova = new PreferenciasAcessibilidade();
+                                                nova.setUsuario(usuario);
+                                                return nova;
+                                        });
+                        preferencias.setAplicativoNavegacao(dados.aplicativoNavegacao());
+                        PreferenciasAcessibilidade salva = preferenciasAcessibilidadeRepository.save(preferencias);
+                        return ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore())
+                                        .body(Map.of("aplicativoNavegacao", salva.getAplicativoNavegacao()));
                 } catch (NumberFormatException e) {
                         return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
                                         .body(Map.of("mensagem", "Sessão inválida."));

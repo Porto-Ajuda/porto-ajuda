@@ -187,6 +187,7 @@ public class CandidaturaVoluntariadoService {
         }
         Set<Integer> selected = new HashSet<>();
         Map<Integer, BigDecimal> hoursByApplication = new HashMap<>();
+        Map<Integer, Long> minutesByApplication = new HashMap<>();
         for (var participant : request.participantes()) {
             if (participant == null || participant.candidaturaId() == null || !Boolean.TRUE.equals(participant.concluiu())) continue;
             if (!selected.add(participant.candidaturaId())) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Há participantes duplicados na solicitação.");
@@ -196,7 +197,18 @@ public class CandidaturaVoluntariadoService {
             if (participant.horasRealizadas().compareTo(new BigDecimal("999999.99")) > 0) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "As horas realizadas excedem o limite por participante.");
             }
-            hoursByApplication.put(participant.candidaturaId(), participant.horasRealizadas().setScale(2, java.math.RoundingMode.HALF_UP));
+            BigDecimal participantHours = participant.horasRealizadas().setScale(2, java.math.RoundingMode.HALF_UP);
+            long participantMinutes;
+            try {
+                participantMinutes = VolunteerDuration.toMinutes(participantHours);
+            } catch (IllegalArgumentException invalidDuration) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "As horas realizadas excedem o limite por participante.");
+            }
+            if (participantMinutes <= 0) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Informe pelo menos um minuto realizado por participante.");
+            }
+            hoursByApplication.put(participant.candidaturaId(), participantHours);
+            minutesByApplication.put(participant.candidaturaId(), participantMinutes);
         }
         for (var participant : request.participantes()) {
             if (participant != null && participant.candidaturaId() != null && Boolean.FALSE.equals(participant.concluiu())
@@ -211,7 +223,7 @@ public class CandidaturaVoluntariadoService {
         }
         if (!acceptedIds.containsAll(selected)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Selecione somente participantes aprovados nesta oportunidade.");
         int completed = 0, pendingCanceled = 0, acceptedCanceled = 0;
-        BigDecimal totalHours = BigDecimal.ZERO;
+        long totalMinutes = 0;
         LocalDate completionDate = request.dataFimReal();
         List<Integer> completedApplicationIds = new ArrayList<>();
         for (var application : applications) {
@@ -219,11 +231,16 @@ public class CandidaturaVoluntariadoService {
                 application.setStatus(StatusCandidatura.CANCELADA_PELA_ONG); pendingCanceled++;
             } else if (application.getStatus() == StatusCandidatura.APROVADA) {
                 if (selected.contains(application.getId())) {
+                    long participantMinutes = minutesByApplication.get(application.getId());
+                    if (totalMinutes > VolunteerDuration.MAX_MINUTES - participantMinutes) {
+                        throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                                "A soma das horas excede o limite permitido para a oportunidade.");
+                    }
+                    totalMinutes += participantMinutes;
                     application.setStatus(StatusCandidatura.CONCLUIDA);
                     application.setDataConclusao(completionDate);
                     BigDecimal participantHours = hoursByApplication.get(application.getId());
                     application.setHorasRealizadas(participantHours);
-                    totalHours = totalHours.add(participantHours);
                     completed++; completedApplicationIds.add(application.getId());
                 } else {
                     application.setStatus(StatusCandidatura.CANCELADA_PELA_ONG); acceptedCanceled++;
@@ -233,9 +250,7 @@ public class CandidaturaVoluntariadoService {
         if (!applications.stream().map(CandidaturasVoluntariado::getId).collect(java.util.stream.Collectors.toSet()).containsAll(selected)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Há candidaturas que não pertencem a esta oportunidade.");
         }
-        if (totalHours.compareTo(new BigDecimal("999999.99")) > 0) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A soma das horas excede o limite permitido para a oportunidade.");
-        }
+        BigDecimal totalHours = VolunteerDuration.toHours(totalMinutes);
         candidaturasRepository.saveAll(applications);
         vaga.setStatus(StatusVaga.ENCERRADA);
         vaga.setDataInicioReal(request.dataInicioReal()); vaga.setDataFimReal(request.dataFimReal());

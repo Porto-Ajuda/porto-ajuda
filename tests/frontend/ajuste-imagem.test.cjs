@@ -24,10 +24,51 @@ test("crop geometry follows target ratio, clamps panning and never upscales sour
     assert.ok(Math.abs(portrait.width / portrait.height - 1) < 0.001);
 });
 
+test("contain geometry shows full logos without automatic upscaling and leaves transparent padding", async () => {
+    const { calcularRecorte } = await loadLogic();
+    const cases = [
+        { sourceWidth: 2400, sourceHeight: 1600 },
+        { sourceWidth: 1200, sourceHeight: 1800 },
+        { sourceWidth: 1200, sourceHeight: 1200 },
+        { sourceWidth: 100, sourceHeight: 80 }
+    ];
+    for (const { sourceWidth, sourceHeight } of cases) {
+        const crop = calcularRecorte({ sourceWidth, sourceHeight, aspectRatio: 1, zoom: 1, panX: 0, panY: 0,
+            viewWidth: 400, fit: "contain" });
+        const expectedScale = Math.min(400 / sourceWidth, 400 / sourceHeight, 1);
+        assert.ok(Math.abs(crop.scale - expectedScale) < 0.000001);
+        assert.equal(crop.x, 0);
+        assert.equal(crop.y, 0);
+        assert.equal(crop.width, sourceWidth);
+        assert.equal(crop.height, sourceHeight);
+        assert.equal(crop.outputWidth, crop.outputHeight);
+        assert.ok(crop.outputImageWidth <= sourceWidth + 0.001);
+        assert.ok(crop.outputImageHeight <= sourceHeight + 0.001);
+        assert.ok(crop.outputX >= -0.001 && crop.outputY >= -0.001);
+        assert.ok(crop.outputX + crop.outputImageWidth <= crop.outputWidth + 1);
+        assert.ok(crop.outputY + crop.outputImageHeight <= crop.outputHeight + 1);
+    }
+});
+
+test("contain geometry retains manual zoom and repositioning", async () => {
+    const { calcularRecorte } = await loadLogic();
+    const crop = calcularRecorte({ sourceWidth: 100, sourceHeight: 80, aspectRatio: 1, zoom: 1.5,
+        panX: 25, panY: -30, viewWidth: 400, fit: "contain" });
+    assert.equal(crop.scale, 1.5);
+    assert.equal(crop.panX, 25);
+    assert.equal(crop.panY, -30);
+    assert.notEqual(crop.outputX, 150);
+    assert.notEqual(crop.outputY, 160);
+});
+
 test("input formats normalize WebP to JPEG and preserve PNG", async () => {
     const { formatoSaidaImagem } = await loadLogic();
     assert.deepEqual(formatoSaidaImagem("image/webp"), { mimeType: "image/jpeg", extension: "jpg" });
     assert.deepEqual(formatoSaidaImagem("image/png"), { mimeType: "image/png", extension: "png" });
+    assert.deepEqual(formatoSaidaImagem("image/jpeg", { preserveTransparency: true }),
+        { mimeType: "image/png", extension: "png" });
+    assert.deepEqual(formatoSaidaImagem("image/webp", { preserveTransparency: true }),
+        { mimeType: "image/png", extension: "png" });
 });
 
 test("all current user and content image uploads invoke crop and pass the adjusted file to their upload handlers", async () => {
@@ -73,4 +114,9 @@ test("all current user and content image uploads invoke crop and pass the adjust
     assert.match(crop, /addEventListener\("pointermove"/);
     assert.match(crop, /addEventListener\("keydown"/);
     assert.match(css, /@media \(max-width: 600px\)/);
+    assert.match(imageInputs.find(markup => markup.includes('id="input-logo-osc"')), /data-image-fit="contain"/);
+    assert.match(crop, /preserveTransparency: view\.fit === "contain"/);
+    assert.match(crop, /outputContext\.clearRect\(0, 0, output\.width, output\.height\)/);
+    assert.match(crop, /outputContext\.drawImage\(bitmap, crop\.outputX, crop\.outputY, crop\.outputImageWidth, crop\.outputImageHeight\)/);
+    assert.match(css, /dialogo-ajuste-imagem--transparente[\s\S]*background-image/);
 });

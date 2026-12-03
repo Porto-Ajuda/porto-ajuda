@@ -36,4 +36,7 @@ public class PreferenciasAcessibilidade {
 
     @Column(name = "libras", nullable = false)
     private boolean libras = false;
+
+    @Column(name = "aplicativo_navegacao", nullable = false, length = 20)
+    private String aplicativoNavegacao = "ALWAYS_ASK";
 }

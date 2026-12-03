@@ -509,6 +509,41 @@ class CandidaturaVoluntariadoServiceTest {
     }
 
     @Test
+    void completionSumsParticipantMinutesBeforeEncodingTheTotalAsDecimalHours() {
+        CandidaturasVoluntariado first = candidatura(StatusCandidatura.APROVADA);
+        CandidaturasVoluntariado second = candidatura(StatusCandidatura.APROVADA);
+        CandidaturasVoluntariado third = candidatura(StatusCandidatura.APROVADA);
+        CandidaturasVoluntariado fourth = candidatura(StatusCandidatura.APROVADA);
+        CandidaturasVoluntariado fifth = candidatura(StatusCandidatura.APROVADA);
+        ReflectionTestUtils.setField(second, "id", 100);
+        ReflectionTestUtils.setField(third, "id", 101);
+        ReflectionTestUtils.setField(fourth, "id", 102);
+        ReflectionTestUtils.setField(fifth, "id", 103);
+        when(oscService.obterCargoUsuario(osc, manager)).thenReturn(CargoOsc.ADMINISTRADOR);
+        when(vagas.findForUpdateById(41)).thenReturn(Optional.of(vaga));
+        when(candidaturas.findAllByVagaIdForUpdate(41)).thenReturn(List.of(first, second, third, fourth, fifth));
+        var request = new RequestFinalizarVoluntariadoDTO(
+                LocalDate.now().minusDays(2), LocalDate.now().minusDays(1),
+                List.of(
+                        new RequestFinalizarVoluntariadoDTO.Participante(99, true, new BigDecimal("0.02")),
+                        new RequestFinalizarVoluntariadoDTO.Participante(100, true, new BigDecimal("0.02")),
+                        new RequestFinalizarVoluntariadoDTO.Participante(101, true, new BigDecimal("0.02")),
+                        new RequestFinalizarVoluntariadoDTO.Participante(102, true, new BigDecimal("0.02")),
+                        new RequestFinalizarVoluntariadoDTO.Participante(103, true, new BigDecimal("0.02"))));
+
+        var result = service.finalizarVoluntariado(7, 41, request, manager);
+
+        assertEquals(new BigDecimal("0.02"), first.getHorasRealizadas());
+        assertEquals(new BigDecimal("0.02"), second.getHorasRealizadas());
+        assertEquals(new BigDecimal("0.02"), third.getHorasRealizadas());
+        assertEquals(new BigDecimal("0.02"), fourth.getHorasRealizadas());
+        assertEquals(new BigDecimal("0.02"), fifth.getHorasRealizadas());
+        assertEquals(new BigDecimal("0.08"), result.get("totalHoursRealizadas"));
+        assertEquals(new BigDecimal("0.08"), vaga.getHorasTotaisRealizadas());
+        assertEquals(5, result.get("completedCount"));
+    }
+
+    @Test
     void completionCannotBeSubmittedTwice() {
         vaga.setStatus(StatusVaga.ENCERRADA);
         vaga.setDataConclusao(java.time.Instant.now());

@@ -12,9 +12,9 @@ test("dashboard presents recorded volunteer hours and uses accepted applications
     ]);
     assert.match(dashboard, /Participantes concluídos/);
     assert.match(dashboard, /Horas voluntárias registradas/);
-    assert.match(dashboard, /applications\.completedHours/);
+    assert.match(dashboard, /applications\.completedMinutes/);
     assert.match(dashboard, /não inclui carga horária planejada/);
-    assert.match(service, /COALESCE\(sum\(c\.horas_realizadas\) FILTER \(WHERE c\.status='CONCLUIDA'\),0\) AS completedHours/);
+    assert.match(service, /COALESCE\(sum\(round\(c\.horas_realizadas \* 60\)\) FILTER \(WHERE c\.status='CONCLUIDA'\),0\) AS completedMinutes/);
     assert.match(service, /WHERE status='APROVADA' GROUP BY id_vaga/);
     assert.match(service, /publicly_eligible AND status='ABERTA'/);
     assert.match(service, /data_conclusao IS NULL/);

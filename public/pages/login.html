@@ -118,7 +118,8 @@
                     </label>
 
                     <button class="btn" type="submit" id="btn-login">
-                        <span>Fazer login</span>
+                        <span data-login-label aria-live="polite" aria-atomic="true">Fazer login</span>
+                        <span class="login-loading-spinner" aria-hidden="true" hidden></span>
                         <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
                     </button>
                 </form>
@@ -289,7 +290,7 @@
 
                             <label class="check-escolha" for="check-termos">
                                 <input id="check-termos" type="checkbox" name="termos" value="aceito"
-                                    aria-required="true">
+                                    required aria-required="true">
                                 <div>
                                     Concorda com nossos
                                     <button class="open-modal style-open-modal" data-modal="modal-termos"
@@ -362,6 +363,7 @@
     <div class="requisitos-senha">
 
         <span id="req-tamanho">8 caracteres</span>
+        <span id="req-maximo">Até 128 caracteres</span>
         <span id="req-maiuscula">Letra maiúscula</span>
         <span id="req-minuscula">Letra minúscula</span>
         <span id="req-numero">Número</span>

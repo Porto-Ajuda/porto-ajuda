@@ -1792,6 +1792,28 @@ a:hover {
   box-sizing: border-box;
 }
 
+.panel-login #btn-login .login-loading-spinner {
+  display: inline-block;
+  width: .9em;
+  height: .9em;
+  margin-inline-start: .55em;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  vertical-align: -.1em;
+  animation: login-button-spin .75s linear infinite;
+}
+
+.panel-login #btn-login .login-loading-spinner[hidden] {
+  display: none;
+}
+
+@keyframes login-button-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 /* Alerta de cadastro: respeita o atributo hidden */
 #alerta-cadastro[hidden] {
   display: none !important;
@@ -1876,6 +1898,10 @@ a:hover {
   .campo-senha .mostrar-senha,
   .panel-login .btn {
     transition: none;
+  }
+
+  .panel-login #btn-login .login-loading-spinner {
+    animation: none;
   }
 }
 

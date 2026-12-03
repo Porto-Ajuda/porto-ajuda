@@ -1,3 +1,5 @@
+import { formatDurationHours } from "./volunteer-duration.js";
+
 const STATUS_CANDIDATURA = Object.freeze({
     PENDENTE: "Pendente",
     APROVADA: "Aprovada",
@@ -71,7 +73,7 @@ export function mapearCandidaturaHistorico(item) {
     });
 }
 
-export function criarRegistroHistorico(documento, item) {
+export function criarRegistroHistorico(documento, item, { onBaixar, onVisualizar } = {}) {
     const registro = documento.createElement("li");
     registro.className = "registro";
     registro.dataset.tipo = item.tipo;
@@ -105,7 +107,7 @@ export function criarRegistroHistorico(documento, item) {
     const datas = [];
     if (item.status === "CONCLUIDA") {
         if (item.dataConclusao) datas.push(`Concluída em: ${item.dataConclusao}`);
-        if (item.horasRealizadas != null) datas.push(`${item.horasRealizadas.toLocaleString("pt-BR")} hora(s) realizadas`);
+        if (item.horasRealizadas != null) datas.push(`${formatDurationHours(item.horasRealizadas) || "Indisponível"} realizadas`);
     } else {
         if (item.inicio) datas.push(`Início previsto: ${item.inicio}`);
         if (item.encerramento) datas.push(`Encerramento previsto: ${item.encerramento}`);
@@ -124,11 +126,41 @@ export function criarRegistroHistorico(documento, item) {
         registro.append(link);
     }
     if (item.status === "CONCLUIDA" && item.certificadoDisponivel) {
-        const certificado = documento.createElement("a");
-        certificado.className = "registro-voluntariado-link";
-        certificado.href = `/usuario/candidaturas/${encodeURIComponent(item.candidaturaId)}/certificado`;
-        certificado.textContent = "Baixar certificado";
-        registro.append(certificado);
+
+        const baixar = documento.createElement("button");
+        baixar.type = "button";
+        baixar.className = "certificado-botao-baixar";
+        baixar.dataset.candidaturaId = String(item.candidaturaId);
+
+        const iconeBaixar = documento.createElement("i");
+        iconeBaixar.className = "fa-solid fa-download";
+        iconeBaixar.setAttribute("aria-hidden", "true");
+
+        baixar.append(iconeBaixar, documento.createTextNode("Baixar certificado"));
+
+        if (onBaixar) {
+            baixar.addEventListener("click", onBaixar);
+        }
+
+        const visualizar = documento.createElement("button");
+        visualizar.type = "button";
+        visualizar.className = "certificado-botao-visualizar";
+        visualizar.dataset.candidaturaId = String(item.candidaturaId);
+
+        const iconeVisualizar = documento.createElement("i");
+        iconeVisualizar.className = "fa-solid fa-eye";
+        iconeVisualizar.setAttribute("aria-hidden", "true");
+
+        visualizar.append(
+            iconeVisualizar,
+            documento.createTextNode("Visualizar certificado")
+        );
+
+        if (onVisualizar) {
+            visualizar.addEventListener("click", onVisualizar);
+        }
+
+        registro.append(baixar, visualizar);
     }
     return registro;
 }
@@ -151,6 +183,17 @@ export function normalizarPaginaCandidaturas(payload) {
         totalPages,
         number,
         availableTypes: totalElements > 0 ? ["voluntariado"] : []
+    });
+}
+
+export function ordenarPorDataEventoDesc(itens) {
+    return [...itens].sort((a, b) => {
+        const ta = a.dataEvento ? new Date(a.dataEvento).getTime() : -Infinity;
+        const tb = b.dataEvento ? new Date(b.dataEvento).getTime() : -Infinity;
+        const na = isNaN(ta) ? -Infinity : ta;
+        const nb = isNaN(tb) ? -Infinity : tb;
+        if (nb !== na) return nb - na;
+        return (b.id || 0) - (a.id || 0);
     });
 }
 

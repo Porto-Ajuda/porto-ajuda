@@ -4,6 +4,7 @@ import com.portoajuda.aplicacao_osc.admin.AdminAssignmentService;
 import com.portoajuda.aplicacao_osc.admin.AdminRbacInvariantService;
 import com.portoajuda.aplicacao_osc.dto.request.RequestAtualizarPerfilDTO;
 import com.portoajuda.aplicacao_osc.dto.request.RequestUsuarioDTO;
+import com.portoajuda.aplicacao_osc.dto.request.RequestCadastroUsuarioDTO;
 import com.portoajuda.aplicacao_osc.entity.Usuario;
 import com.portoajuda.aplicacao_osc.repository.AdminAuthChallengeRepository;
 import com.portoajuda.aplicacao_osc.repository.CodigoAutenticacaoRepository;
@@ -11,6 +12,7 @@ import com.portoajuda.aplicacao_osc.repository.PhoneVerificationChallengeReposit
 import com.portoajuda.aplicacao_osc.repository.RecuperacaoSenhaRepository;
 import com.portoajuda.aplicacao_osc.repository.RoleRepository;
 import com.portoajuda.aplicacao_osc.repository.UsuarioRepository;
+import com.portoajuda.aplicacao_osc.repository.UsuarioAceiteRepository;
 import com.portoajuda.aplicacao_osc.segurity.JwtService;
 import com.portoajuda.aplicacao_osc.utils.Cpf;
 import com.portoajuda.aplicacao_osc.utils.Email;
@@ -44,6 +46,7 @@ import static org.mockito.Mockito.when;
 class UsuarioServiceAccountDataTest {
     @Mock PasswordEncoder passwordEncoder;
     @Mock UsuarioRepository usuarioRepository;
+    @Mock UsuarioAceiteRepository usuarioAceiteRepository;
     @Mock JwtService jwtService;
     @Mock RoleRepository roleRepository;
     @Mock EmailService emailService;
@@ -176,9 +179,8 @@ class UsuarioServiceAccountDataTest {
     void knownCpfIsRejectedAsGenericConflict() {
         when(autenticacaoAbuso.permitirCadastro(any())).thenReturn(true);
         when(usuarioRepository.existsByCpf(new Cpf("01234567890"))).thenReturn(true);
-        var request = new RequestUsuarioDTO("012.345.678-90", null, "Conta Sintética", null,
-                LocalDate.of(1990, 1, 1), "novo@example.invalid", "PREFIRO_NAO_INFORMAR",
-                null, "SenhaValida1!");
+        var request = cadastro("012.345.678-90", "Conta Sintética", LocalDate.of(1990, 1, 1),
+                "novo@example.invalid", "SenhaValida1!", true, true);
 
         ResponseStatusException error = assertThrows(ResponseStatusException.class,
                 () -> service.signup(request, "198.51.100.10"));
@@ -191,9 +193,8 @@ class UsuarioServiceAccountDataTest {
         when(autenticacaoAbuso.permitirCadastro(any())).thenReturn(true);
         when(usuarioRepository.existsByCpf(new Cpf("01234567890"))).thenReturn(false);
         when(usuarioRepository.existsByEmail(new Email("novo@example.invalid"))).thenReturn(true);
-        var request = new RequestUsuarioDTO("01234567890", null, "Conta Sintética", null,
-                LocalDate.of(1990, 1, 1), "novo@example.invalid", "PREFIRO_NAO_INFORMAR",
-                null, "SenhaValida1!");
+        var request = cadastro("01234567890", "Conta Sintética", LocalDate.of(1990, 1, 1),
+                "novo@example.invalid", "SenhaValida1!", true, true);
 
         ResponseStatusException error = assertThrows(ResponseStatusException.class,
                 () -> service.signup(request, "198.51.100.15"));
@@ -207,9 +208,8 @@ class UsuarioServiceAccountDataTest {
     @Test
     void rateLimitedRegistrationStopsBeforeLookingUpOrCreatingAnAccount() {
         when(autenticacaoAbuso.permitirCadastro("198.51.100.16")).thenReturn(false);
-        var request = new RequestUsuarioDTO("01234567890", null, "Conta Sintética", null,
-                LocalDate.of(1990, 1, 1), "novo@example.invalid", "PREFIRO_NAO_INFORMAR",
-                null, "SenhaValida1!");
+        var request = cadastro("01234567890", "Conta Sintética", LocalDate.of(1990, 1, 1),
+                "novo@example.invalid", "SenhaValida1!", true, true);
 
         ResponseStatusException error = assertThrows(ResponseStatusException.class,
                 () -> service.signup(request, "198.51.100.16"));
@@ -230,9 +230,8 @@ class UsuarioServiceAccountDataTest {
                 .thenThrow(new DataIntegrityViolationException("synthetic unique violation"));
         when(passwordEncoder.encode("SenhaValida1!")).thenReturn("hash");
 
-        var request = new RequestUsuarioDTO("01234567890", null, "Conta Sintética", null,
-                LocalDate.of(1990, 1, 1), "novo@example.invalid", "PREFIRO_NAO_INFORMAR",
-                null, "SenhaValida1!");
+        var request = cadastro("01234567890", "Conta Sintética", LocalDate.of(1990, 1, 1),
+                "novo@example.invalid", "SenhaValida1!", true, true);
         ResponseStatusException error = assertThrows(ResponseStatusException.class,
                 () -> service.signup(request, "198.51.100.11"));
         assertEquals(HttpStatus.CONFLICT, error.getStatusCode());
@@ -257,16 +256,58 @@ class UsuarioServiceAccountDataTest {
             when(jwtService.generateEmailVerificationToken(any(Usuario.class)))
                     .thenReturn("synthetic-confirmation-token");
 
-            service.signup(new RequestUsuarioDTO("012.345.678-90", null, "José da Silva", null,
-                    LocalDate.of(1990, 1, 1), "cadastro@example.invalid", "PREFIRO_NAO_INFORMAR",
-                    null, "SenhaValida1!"), "198.51.100.12");
+            service.signup(cadastro("012.345.678-90", "José da Silva", LocalDate.of(1990, 1, 1),
+                    "cadastro@example.invalid", "SenhaValida1!", true, true), "198.51.100.12");
 
             var captor = org.mockito.ArgumentCaptor.forClass(Usuario.class);
             verify(usuarioRepository, times(1)).saveAndFlush(captor.capture());
             assertEquals("01234567890", captor.getValue().getCpf().valor());
+            org.mockito.ArgumentCaptor<Iterable<com.portoajuda.aplicacao_osc.entity.UsuarioAceite>> aceites =
+                    org.mockito.ArgumentCaptor.forClass(Iterable.class);
+            verify(usuarioAceiteRepository).saveAll(aceites.capture());
+            var registros = new java.util.ArrayList<com.portoajuda.aplicacao_osc.entity.UsuarioAceite>();
+            aceites.getValue().forEach(registros::add);
+            assertEquals(2, registros.size());
+            assertEquals("TERMOS_USO", registros.get(0).getTipoDocumento());
+            assertEquals(UsuarioService.VERSAO_TERMOS_USO, registros.get(0).getVersaoDocumento());
+            assertEquals("POLITICA_PRIVACIDADE", registros.get(1).getTipoDocumento());
+            assertEquals(UsuarioService.VERSAO_POLITICA_PRIVACIDADE, registros.get(1).getVersaoDocumento());
+            assertEquals("CADASTRO_SELF_SERVICE", registros.get(0).getOrigem());
+            assertEquals(registros.get(0).getAceitoEm(), registros.get(1).getAceitoEm());
             verify(emailService).enviarConfirmacaoEmail(any(), any(), any(), any());
         } finally {
             RequestContextHolder.resetRequestAttributes();
         }
+    }
+
+    @Test
+    void registrationRequiresBothDocumentAcknowledgmentsBeforeAnyWrite() {
+        var missingTerms = cadastro("01234567890", "Conta Sintética", LocalDate.of(1990, 1, 1),
+                "cadastro@example.invalid", "SenhaValida1!", false, true);
+        assertThrows(IllegalArgumentException.class, () -> service.signup(missingTerms, "198.51.100.20"));
+        verify(usuarioRepository, never()).saveAndFlush(any(Usuario.class));
+        verify(usuarioAceiteRepository, never()).saveAll(any());
+
+        var missingPrivacy = cadastro("01234567890", "Conta Sintética", LocalDate.of(1990, 1, 1),
+                "cadastro@example.invalid", "SenhaValida1!", true, false);
+        assertThrows(IllegalArgumentException.class, () -> service.signup(missingPrivacy, "198.51.100.20"));
+        verify(usuarioRepository, never()).saveAndFlush(any(Usuario.class));
+        verify(usuarioAceiteRepository, never()).saveAll(any());
+    }
+
+    @Test
+    void registrationAppliesTheSharedPasswordPolicyBeforePersistingCredentials() {
+        var weak = cadastro("01234567890", "Conta Sintética", LocalDate.of(1990, 1, 1),
+                "cadastro@example.invalid", "senha-fraca", true, true);
+        assertThrows(IllegalArgumentException.class, () -> service.signup(weak, "198.51.100.21"));
+        verify(passwordEncoder, never()).encode(any());
+        verify(usuarioRepository, never()).saveAndFlush(any(Usuario.class));
+        verify(usuarioAceiteRepository, never()).saveAll(any());
+    }
+
+    private RequestCadastroUsuarioDTO cadastro(String cpf, String nome, LocalDate nascimento,
+            String email, String senha, boolean termos, boolean privacidade) {
+        return new RequestCadastroUsuarioDTO(cpf, null, nome, null, nascimento, email,
+                "PREFIRO_NAO_INFORMAR", null, senha, termos, privacidade);
     }
 }

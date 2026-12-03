@@ -2,6 +2,8 @@ package com.portoajuda.aplicacao_osc.controller.auth;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -66,5 +68,24 @@ class AuthControllerTest {
                 resposta.getBody());
         assertEquals("SESSAO_INVALIDA", erro.codigo());
         assertEquals(2, resposta.getHeaders().get(HttpHeaders.SET_COOKIE).size());
+    }
+
+    @Test
+    void refreshConcorrenteNaoLimpaCookiesNemMarcaSessaoComoInvalida() {
+        SessaoUsuarioService sessaoUsuarioService = mock(SessaoUsuarioService.class);
+        AuthController controller = new AuthController(
+                mock(UsuarioService.class),
+                sessaoUsuarioService,
+                mock(JwtService.class),
+                mock(ClientIpResolver.class));
+        doThrow(new SessaoUsuarioService.RefreshConcorrenteException())
+                .when(sessaoUsuarioService).renovarSessao(null);
+
+        var response = controller.refresh(new MockHttpServletRequest());
+
+        assertEquals(HttpStatus.CONFLICT, response.getStatusCode());
+        assertEquals("REFRESH_CONCORRENTE",
+                ((AuthController.RefreshErro) response.getBody()).codigo());
+        assertNull(response.getHeaders().getFirst(HttpHeaders.SET_COOKIE));
     }
 }

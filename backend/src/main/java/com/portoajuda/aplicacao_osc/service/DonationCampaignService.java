@@ -30,9 +30,9 @@ public class DonationCampaignService {
         this.jdbc = jdbc; this.memberships = memberships;
     }
 
+    @Transactional(readOnly=true)
     public List<Map<String,Object>> listPublic() {
         requireSchema();
-        jdbc.update("UPDATE donation_campaigns SET state='ENDED',updated_at=CURRENT_TIMESTAMP WHERE state IN ('ACTIVE','PAUSED') AND deadline<=CURRENT_TIMESTAMP");
         return listPublicRows();
     }
 
@@ -58,9 +58,9 @@ public class DonationCampaignService {
             """);
     }
 
+    @Transactional(readOnly=true)
     public Map<String,Object> detail(long id) {
         requireSchema();
-        jdbc.update("UPDATE donation_campaigns SET state='ENDED',updated_at=CURRENT_TIMESTAMP WHERE id=? AND state IN ('ACTIVE','PAUSED') AND deadline<=CURRENT_TIMESTAMP",id);
         List<Map<String,Object>> rows=jdbc.queryForList("""
             SELECT c.id,c.osc_id AS \"oscId\",o.nome AS \"ngoName\",o.logo AS \"ngoLogo\",c.title,c.description,c.image_url AS \"imageUrl\",
                    c.goal_net_cents AS \"goalNetCents\",c.deadline,c.state,

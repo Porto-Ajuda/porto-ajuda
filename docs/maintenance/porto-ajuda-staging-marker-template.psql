@@ -1,0 +1,42 @@
+-- Target-only guard. PREPARED, NOT EXECUTED.
+-- Run only after a Supabase staging project is separately approved and created.
+-- Supply -v staging_approved=yes -v source_project_ref=<source ref> -v target_project_ref=<new ref>.
+\set ON_ERROR_STOP on
+\set QUIET on
+\set ECHO none
+
+\if :{?staging_approved}
+\else
+\quit 3
+\endif
+\if :{?target_project_ref}
+\else
+\quit 3
+\endif
+\if :{?source_project_ref}
+\else
+\quit 3
+\endif
+\if :staging_approved
+BEGIN;
+SELECT CASE WHEN current_user = 'postgres.' || :'target_project_ref'
+                  AND current_database()='postgres'
+                  AND :'target_project_ref' <> :'source_project_ref'
+            THEN 'true' ELSE 'false' END AS expected_target_role
+\gset
+\if :expected_target_role
+CREATE TABLE public.porto_ajuda_clean_target_marker (
+    target_code TEXT PRIMARY KEY CHECK (target_code='porto-ajuda-clean-staging'),
+    target_ref TEXT NOT NULL UNIQUE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp()
+);
+INSERT INTO public.porto_ajuda_clean_target_marker(target_code,target_ref)
+VALUES ('porto-ajuda-clean-staging', :'target_project_ref');
+COMMIT;
+\else
+ROLLBACK;
+\quit 3
+\endif
+\else
+\quit 3
+\endif

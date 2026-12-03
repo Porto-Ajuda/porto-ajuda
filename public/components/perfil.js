@@ -770,6 +770,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         const botaoFecharModal = document.getElementById("fechar-modal-exclusao");
         const botaoCancelarModal = document.getElementById("cancelar-modal-exclusao");
         const botaoConfirmarModal = document.getElementById("confirmar-modal-exclusao");
+        const campoSenhaExclusao = document.getElementById("senha-confirmacao-exclusao");
 
         let focoAnteriorExclusao = null;
 
@@ -780,7 +781,8 @@ document.addEventListener("DOMContentLoaded", async () => {
             modalExclusao.hidden = false;
             document.body.style.overflow = "hidden";
 
-            botaoCancelarModal?.focus();
+            if (campoSenhaExclusao) campoSenhaExclusao.value = "";
+            campoSenhaExclusao?.focus();
         }
 
         function fecharModalExclusao() {
@@ -788,6 +790,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
             modalExclusao.hidden = true;
             document.body.style.overflow = "";
+            if (campoSenhaExclusao) campoSenhaExclusao.value = "";
 
             if (focoAnteriorExclusao instanceof HTMLElement) {
                 focoAnteriorExclusao.focus();
@@ -817,6 +820,11 @@ document.addEventListener("DOMContentLoaded", async () => {
 
         botaoConfirmarModal?.addEventListener("click", async () => {
             if (!botaoExcluirConta || botaoConfirmarModal.disabled) return;
+            const senhaAtual = campoSenhaExclusao?.value;
+            if (!senhaAtual) {
+                campoSenhaExclusao?.focus();
+                return;
+            }
 
             botaoConfirmarModal.disabled = true;
             botaoCancelarModal.disabled = true;
@@ -826,7 +834,9 @@ document.addEventListener("DOMContentLoaded", async () => {
 
             try {
                 const resposta = await fetchAutenticado("/usuario/delete", {
-                    method: "DELETE"
+                    method: "DELETE",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ senha: senhaAtual })
                 });
 
                 if (sessaoInvalidaConfirmada(resposta)) {
@@ -846,6 +856,8 @@ document.addEventListener("DOMContentLoaded", async () => {
 
                 const dataLocalAgendada =
                     resultado.dataExclusaoAgendada?.split("T")[0];
+
+                if (campoSenhaExclusao) campoSenhaExclusao.value = "";
 
                 const partesData = dataLocalAgendada?.split("-");
 

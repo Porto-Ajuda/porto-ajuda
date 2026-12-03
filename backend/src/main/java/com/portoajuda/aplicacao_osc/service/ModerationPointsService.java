@@ -112,15 +112,27 @@ public class ModerationPointsService {
     public long fileAppeal(long decisionHistoryId,String justification,Usuario user){
         requireEnabled();requireUser(user);
         if(justification==null||justification.isBlank()||justification.length()>2000)throw badRequest("Informe uma justificativa de até 2000 caracteres.");
-        var decision=repository.decision(decisionHistoryId);
+        ModerationPointsRepository.DecisionEvidence decision;
+        try {
+            decision=repository.decision(decisionHistoryId);
+        } catch (IllegalArgumentException missingDecision) {
+            throw notFound();
+        }
         if(!"UPHOLD".equals(decision.decision()))throw notFound();
         String subjectType;Integer subjectId;
-        if("OSC".equals(decision.targetType())){
-            subjectType="OSC";subjectId=decision.targetId();
+        if("OSC".equals(decision.targetType())||"CAMPAIGN".equals(decision.targetType())){
+            subjectType="OSC";
+            if("OSC".equals(decision.targetType()))subjectId=decision.targetId();
+            else subjectId=decision.authorId();
+            if(subjectId==null)throw notFound();
             repository.lockUser(user.getId());repository.lockOsc(subjectId);
             CargoOsc cargo=members.findByOsc_IdAndUsuario_Id(subjectId,user.getId()).map(m->m.getCargoOsc()).orElse(null);
             if(cargo!=CargoOsc.CRIADOR&&cargo!=CargoOsc.ADMINISTRADOR)throw notFound();
-        } else {subjectType="USER";subjectId=decision.authorId();if(subjectId==null||!subjectId.equals(user.getId()))throw notFound();}
+        } else if("POST".equals(decision.targetType())) {
+            subjectType="USER";subjectId=decision.authorId();if(subjectId==null||!subjectId.equals(user.getId()))throw notFound();
+        } else {
+            throw notFound();
+        }
         repository.lockSubject(subjectType,subjectId);
         if(repository.decisionUnreversedPoints(decisionHistoryId)<=0)throw new ResponseStatusException(HttpStatus.CONFLICT,"Esta decisão não possui pontos reversíveis.");
         try{return repository.submitAppeal(decisionHistoryId,subjectType,subjectId,user.getId(),justification.trim());}

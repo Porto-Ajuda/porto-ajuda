@@ -1,6 +1,7 @@
 import { getAPI_URL } from "./modoBack.js";
 import { obterTokenCSRF } from "./auth.js";
 import { confirmarAcao } from "./confirm-modal.js";
+import { formatDurationHours } from "./volunteer-duration.js";
 
 const API = getAPI_URL();
 const PAGE_SIZE = 30;
@@ -98,7 +99,7 @@ function buildCard(item) {
         const completion = document.createElement("p");
         const parts = [];
         if (item.dataConclusao) parts.push(`Concluída em ${new Date(`${item.dataConclusao}T00:00:00`).toLocaleDateString("pt-BR")}`);
-        if (item.horasRealizadas != null) parts.push(`${item.horasRealizadas} hora(s) realizadas`);
+        if (item.horasRealizadas != null) parts.push(`${formatDurationHours(item.horasRealizadas) || "Indisponível"} realizadas`);
         completion.textContent = parts.join(" · "); article.append(completion);
         if (item.certificadoDisponivel) {
             const certificate = document.createElement("a"); certificate.href = `${API}/usuario/candidaturas/${item.id}/certificado`;
@@ -144,7 +145,7 @@ export function openOpportunityCandidates({ oscId, opportunity, trigger, onFinal
           <dl class="candidatos-modal-resumo" aria-live="polite"></dl>
           <section class="gestao-candidaturas" data-candidaturas-ong><div class="gestao-candidaturas__cabecalho"><p data-candidaturas-feedback role="status" aria-live="polite">Carregando candidaturas…</p><label>Filtrar por status <select data-candidaturas-status aria-label="Filtrar candidaturas por status"><option value="">Todos os status</option><option value="PENDENTE">Pendentes</option><option value="APROVADA">Aprovadas</option><option value="RECUSADA">Recusadas</option><option value="DESISTIU">Canceladas pela pessoa</option><option value="CONCLUIDA">Concluídas</option><option value="CANCELADA_PELA_ONG">Canceladas ao finalizar</option></select></label></div><div class="gestao-candidaturas__lista" data-candidaturas-lista></div><nav class="gestao-candidaturas__paginacao" aria-label="Páginas de candidaturas"><button type="button" data-candidaturas-anterior disabled>Anterior</button><span data-candidaturas-pagina aria-live="polite"></span><button type="button" data-candidaturas-proxima disabled>Próxima</button></nav><div data-candidaturas-finalizar></div></section>`;
         document.body.append(dialog);
-        dialog.querySelector("[data-candidaturas-fechar]").addEventListener("click", () => dialog.close());
+        dialog.querySelector("[data-candidatos-fechar]").addEventListener("click", () => dialog.close());
         dialog.addEventListener("click", event => { if (event.target === dialog) dialog.close(); });
     }
     const section = dialog.querySelector("[data-candidaturas-ong]");

@@ -28,6 +28,9 @@ public record RequestPreferenciasAcessibilidadeDTO(
 
     /** Optional for backwards compatibility; persisted only on an explicit profile save. */
     @Size(max = 14)
-    Set<String> tiposOng
+    Set<String> tiposOng,
+
+    @Pattern(regexp = "ALWAYS_ASK|GOOGLE_MAPS|WAZE|UBER")
+    String aplicativoNavegacao
 
 ) {}

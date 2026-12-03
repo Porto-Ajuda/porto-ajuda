@@ -12,7 +12,7 @@ const METODOS_SEGUROS = new Set(["GET", "HEAD", "OPTIONS", "TRACE"]);
 
 function obterCabecalhos(opcoes = {}, csrf = null) {
     const headers = new Headers(opcoes.headers);
-    headers.set("Accept", "application/json");
+    if (!headers.has("Accept")) headers.set("Accept", "application/json");
 
     const metodo = (opcoes.method || "GET").toUpperCase();
 

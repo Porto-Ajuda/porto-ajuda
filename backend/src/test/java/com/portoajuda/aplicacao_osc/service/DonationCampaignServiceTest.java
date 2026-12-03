@@ -58,6 +58,22 @@ class DonationCampaignServiceTest {
         verify(jdbc,never()).update(contains("goal_net_cents"));
     }
 
+    @Test void publicListAndDetailAreReadOnlyAndDoNotMutateExpiredCampaigns(){
+        when(jdbc.queryForObject(contains("to_regclass('public.donation_campaigns')"),eq(Boolean.class))).thenReturn(true);
+        when(jdbc.queryForList(anyString())).thenReturn(java.util.List.of(java.util.Map.of("id",7L)));
+        when(jdbc.queryForList(anyString(),any(Object[].class))).thenReturn(java.util.List.of(java.util.Map.of("id",7L)));
+
+        assertEquals(1,service.listPublic().size());
+        assertEquals(7L,service.detail(7).get("id"));
+
+        verify(jdbc,never()).update(anyString(),any(Object[].class));
+        org.mockito.ArgumentCaptor<String> query=org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(jdbc).queryForList(query.capture());
+        assertTrue(query.getValue().contains("c.deadline > CURRENT_TIMESTAMP"));
+        assertTrue(query.getValue().contains("NOT c.moderation_suspended"));
+        assertTrue(query.getValue().contains("content_moderation_blocks"));
+    }
+
     @Test void campaignInsertBindsPostgresTimestamptzAsOffsetDateTime(){
         Usuario creator=mock(Usuario.class);when(creator.getId()).thenReturn(9);
         OscMembros membership=mock(OscMembros.class);when(membership.getCargoOsc()).thenReturn(CargoOsc.CRIADOR);

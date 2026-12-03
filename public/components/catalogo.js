@@ -1,4 +1,5 @@
 import { getAPI_URL } from "./modoBack.js";
+import { corresponderTextoBusca } from "./proximity-filter.js";
 import { urlImagemSegura } from "./ong-content.js";
 import { fetchAutenticado } from "./api.js";
 import { campaignMoney } from "./campaign-money.js";
@@ -7,6 +8,7 @@ import { distanceKm, geocodingFailureMessage, matchesCatalogLocation, parseCatal
 import { CAUSE_TAXONOMY, causeCategoriesForNgo, causeLabel } from "./cause-taxonomy.js";
 import { ready as personalizationReady, orderNgoRecommendations } from "./recommendation-personalization.js";
 import { restoreNgoOrder } from "./recommendation-model.js";
+import { createNavigationButton, validNavigationCoordinates } from "./navigation-preferences.js";
 
 function normalizeLegacyDonationUrl() {
   if (location.pathname !== "/doacao-ong") return;
@@ -263,13 +265,13 @@ async function loadMoreBounded() {
 }
 function setStatus(value) { $("catalogo-status").textContent = value; }
 function searchable(item) {
-  if (config.kind === "donations") return [item.title,item.description,item.ngoName].join(" ");
+  if (config.kind === "donations") return [item.title,item.description,item.ngoName];
   return config.kind === "ongs"
-    ? [item.nome, item.cidade, item.estado, ...causeCategoriesForNgo(item).map(causeLabel), ...(item.ods || []).map(String)].join(" ")
-    : [item.titulo, item.conteudo, item.nomeOsc, ...causeCategoriesForNgo({ causaPrincipal: item.causaPrincipalOsc }).map(causeLabel), item.cidadeOsc, item.estadoOsc, item.tipo, item.vaga?.cidade, item.vaga?.bairro, item.vaga?.modalidadeVoluntariado, item.vaga?.requisitos].join(" ");
+    ? [item.nome, item.cidade, item.estado, ...causeCategoriesForNgo(item).map(causeLabel), ...(item.ods || []).map(String)]
+    : [item.titulo, item.conteudo, item.nomeOsc, ...causeCategoriesForNgo({ causaPrincipal: item.causaPrincipalOsc }).map(causeLabel), item.cidadeOsc, item.estadoOsc, item.tipo, item.vaga?.cidade, item.vaga?.bairro, item.vaga?.modalidadeVoluntariado, item.vaga?.requisitos];
 }
 function matchesFilter(item, term, selected, local) {
-  if (term && !norm(searchable(item)).includes(term)) return false;
+  if (term && !corresponderTextoBusca(searchable(item), term)) return false;
   if (config.kind === "donations") return item.state === "ACTIVE";
   if (selected) {
     if (config.kind === "volunteer" && item.vaga?.modalidadeVoluntariado !== selected) return false;
@@ -307,7 +309,7 @@ function salvarFiltrosNaHistorico(order = $("catalogo-ordem").value) {
   return url;
 }
 function applyFilters(updateUrl = true) {
-  const term = norm($("catalogo-termo").value);
+  const term = text($("catalogo-termo").value);
   const selected = $("catalogo-filtro-a").value;
   const local = norm([locationCity, locationState].filter(Boolean).join(" "));
   resultItems = sourceItems.filter(item => matchesFilter(item, term, selected, local));
@@ -315,7 +317,7 @@ function applyFilters(updateUrl = true) {
   let recommendationFingerprint = null;
   if (config.kind === "ongs" && order === "para-voce") {
     recommendationFingerprint = JSON.stringify({
-      ids: resultItems.map(item => String(item.id)).sort(), term, selected,
+      ids: resultItems.map(item => String(item.id)).sort(), term: norm(term), selected,
       ngo: $("catalogo-ong").value, ods: $("catalogo-ods").value, local,
       from: $("catalogo-data-inicio").value, to: $("catalogo-data-fim").value
     });
@@ -389,9 +391,16 @@ function createDonationCard(item) {
 function createCard(item) {
   if (config.kind === "donations") return createDonationCard(item);
   const isNgo = config.kind === "ongs";
-  const card = document.createElement(isNgo ? "a" : "button");
-  if (isNgo) { card.href = `/ong-profile?id=${encodeURIComponent(item.id)}`; }
-  else { card.type = "button"; card.setAttribute("aria-haspopup", "dialog"); }
+  const volunteerAddress = [item.vaga?.rua, item.vaga?.numero, item.vaga?.bairro,
+    item.vaga?.cidade || item.cidadeOsc, item.estadoOsc].filter(Boolean).join(", ");
+  const hasNavigationAction = isNgo || (config.kind === "volunteer"
+    && ["PRESENCIAL", "HIBRIDO"].includes(String(item.vaga?.modalidadeVoluntariado || "").toUpperCase())
+    && Boolean(item.vaga?.rua || item.vaga?.bairro)
+    && Boolean(item.vaga?.cidade || item.cidadeOsc)
+    && Boolean(volunteerAddress));
+  const card = document.createElement(hasNavigationAction ? "article" : (isNgo ? "a" : "button"));
+  if (isNgo && !hasNavigationAction) card.href = `/ong-profile?id=${encodeURIComponent(item.id)}`;
+  else if (!isNgo && !hasNavigationAction) { card.type = "button"; card.setAttribute("aria-haspopup", "dialog"); }
   card.className = "catalogo-card";
   card.setAttribute("role", "listitem");
   const media = document.createElement("div"); media.className = "catalogo-card-media";
@@ -405,8 +414,34 @@ function createCard(item) {
   if (config.kind === "volunteer" && item.vaga) {
     const details = document.createElement("span"); details.textContent = [item.vaga.modalidadeVoluntariado?.replaceAll("_", " "), item.vaga.cidade || item.cidadeOsc, item.vaga.quantidadeVagas > 0 ? `${item.vaga.quantidadeVagas} vagas` : "", item.vaga.dataFim ? `até ${new Date(`${item.vaga.dataFim}T00:00:00`).toLocaleDateString("pt-BR")}` : ""].filter(Boolean).join(" · "); info.append(details);
   } else if (!isNgo && item.dataCriacao) { const date = document.createElement("time"); date.dateTime = item.dataCriacao; date.textContent = new Date(item.dataCriacao).toLocaleDateString("pt-BR"); info.append(date); }
-  card.append(media, info);
-  if (!isNgo) card.addEventListener("click", () => window.abrirModalConteudoPublico?.(item, config.kind === "volunteer" ? "voluntariado" : "publicacao", card));
+  if (hasNavigationAction) {
+    if (isNgo) {
+      const profileLink = document.createElement("a");
+      profileLink.className = "catalogo-card-primary";
+      profileLink.href = `/ong-profile?id=${encodeURIComponent(item.id)}`;
+      profileLink.append(media, info);
+      card.append(profileLink);
+    } else {
+      card.append(media, info);
+      const details = document.createElement("button");
+      details.type = "button"; details.className = "catalogo-card-primary catalogo-card-open";
+      details.textContent = "Ver oportunidade";
+      details.addEventListener("click", () => window.abrirModalConteudoPublico?.(item, "voluntariado", details));
+      card.append(details);
+    }
+    const navigation = createNavigationButton({
+      name: isNgo ? item.nome : item.nomeOsc,
+      latitude: isNgo ? item.latitude : null,
+      longitude: isNgo ? item.longitude : null,
+      address: isNgo
+        ? [item.rua, item.numero, item.bairro, item.cidade, item.estado, item.pais].filter(Boolean).join(", ")
+        : volunteerAddress
+    });
+    if (navigation) card.append(navigation);
+  } else {
+    card.append(media, info);
+    if (!isNgo) card.addEventListener("click", () => window.abrirModalConteudoPublico?.(item, config.kind === "volunteer" ? "voluntariado" : "publicacao", card));
+  }
   return card;
 }
 function renderResultPage() {

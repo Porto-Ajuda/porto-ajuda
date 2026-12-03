@@ -9,8 +9,10 @@ import { resetarAjusteImagem } from "./ajuste-imagem.js";
 import { createCampaignCard } from "./campaign-card.js";
 import { createCampaignDonationDialog } from "./campaign-donation-dialog.js";
 import { openOpportunityCandidates } from "./candidaturas-ong.js";
+import { durationMinutesToHours, durationValidationMessage, parseDurationMinutes } from "./volunteer-duration.js";
 import { CAUSE_TAXONOMY, causeCategoriesForNgo, causeLabel } from "./cause-taxonomy.js";
 import { recordEligibleProfileVisit } from "./recommendation-personalization.js";
+import { createNavigationButton, validNavigationCoordinates } from "./navigation-preferences.js";
 import { carregarPerfilOngAcessivel } from "./ong-profile-access.js";
 import { AdminRequestError, fetchAdminCapabilities } from "./admin-rbac.js";
 const API_URL = getAPI_URL();
@@ -652,6 +654,16 @@ function renderizarPerfil(osc) {
     const localizacao = [textoLimpo(osc.cidade), textoLimpo(osc.estado), textoLimpo(osc.pais)]
         .filter(Boolean).join(", ");
     document.getElementById("localizacao-texto").textContent = localizacao || "Localização não informada.";
+    const navigationButton = document.getElementById("navegar-para-ong");
+    const publicCoordinates = validNavigationCoordinates(osc.latitude, osc.longitude);
+    navigationButton.replaceChildren();
+    const showPublicNavigation = publicCoordinates && osc.status === "ATIVA" && osc.arquivada !== true;
+    if (showPublicNavigation) navigationButton.appendChild(createNavigationButton({
+        name: textoLimpo(osc.nome),
+        latitude: publicCoordinates.latitude,
+        longitude: publicCoordinates.longitude,
+        address: [textoLimpo(osc.cidade), textoLimpo(osc.estado), textoLimpo(osc.pais)].filter(Boolean).join(", ")
+    }));
     const abrangencia = textoLimpo(osc.areaGeografica);
     if (abrangencia) {
         const rotulosAbrangencia = {
@@ -1565,26 +1577,28 @@ async function abrirDialogoConclusao(item) {
         save.disabled = false;
         form.onsubmit = async event => {
             event.preventDefault();
-            if (save.disabled || !form.reportValidity()) return;
+            if (save.disabled) return;
+            const rows = [...list.querySelectorAll("[data-conclusao-application]")];
+            const selectedRows = rows.filter(row => row.querySelector("[data-concluiu]").checked);
+            for (const row of selectedRows) {
+                const input = row.querySelector("[data-horas]");
+                input.setCustomValidity(durationValidationMessage(input.value));
+            }
+            if (!form.reportValidity()) return;
             const start = document.getElementById("conclusao-data-inicio-real").value;
             const end = document.getElementById("conclusao-data-fim-real").value;
             if (start > end || end > new Date().toISOString().slice(0, 10)) { feedback.textContent = "Confira o período: o fim deve ser igual ou posterior ao início e não pode estar no futuro."; return; }
-            const rows = [...list.querySelectorAll("[data-conclusao-application]")];
             const participants = rows.map(row => {
                 const completed = row.querySelector("[data-concluiu]").checked;
-                const hours = row.querySelector("[data-horas]").value;
+                const minutes = parseDurationMinutes(row.querySelector("[data-horas]").value);
                 return { candidaturaId: Number(row.dataset.conclusaoApplication), concluiu: completed,
-                    horasRealizadas: completed ? Number(hours) : null };
+                    horasRealizadas: completed ? durationMinutesToHours(minutes) : null };
             });
-            if (rows.some(row => row.querySelector("[data-concluiu]").checked
-                    && (!row.querySelector("[data-horas]").value || Number(row.querySelector("[data-horas]").value) <= 0))) {
-                feedback.textContent = "Informe as horas realmente trabalhadas para cada pessoa selecionada."; return;
-            }
             save.disabled = true; cancel.disabled = true; feedback.textContent = "Registrando a conclusão…";
             try {
                 const response = await fetchAutenticado(`/osc/${oscAtual.id}/voluntariado/${item.vaga.id}/finalizar`, {
                     method: "POST", headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ dataInicioReal: start, dataFimReal: end, participantes })
+                    body: JSON.stringify({ dataInicioReal: start, dataFimReal: end, participantes: participants })
                 });
                 if (!response?.ok) {
                     const body = await response.json().catch(() => ({}));
@@ -1598,9 +1612,13 @@ async function abrirDialogoConclusao(item) {
                     const fileInput = row.querySelector("[data-certificate]");
                     const file = fileInput.files?.[0];
                     if (!row.querySelector("[data-concluiu]").checked || !file) continue;
-                    const data = new FormData(); data.append("certificado", file);
-                    const upload = await fetchAutenticado(`/osc/${oscAtual.id}/candidaturas/${row.dataset.conclusaoApplication}/certificado`, { method: "POST", body: data });
-                    if (!upload?.ok) uploadFailures.push(row.querySelector("[data-participant-name]").textContent);
+                    try {
+                        const data = new FormData(); data.append("certificado", file);
+                        const upload = await fetchAutenticado(`/osc/${oscAtual.id}/candidaturas/${row.dataset.conclusaoApplication}/certificado`, { method: "POST", body: data });
+                        if (!upload?.ok) uploadFailures.push(row.querySelector("[data-participant-name]").textContent);
+                    } catch {
+                        uploadFailures.push(row.querySelector("[data-participant-name]").textContent);
+                    }
                 }
                 dialog.close();
                 void carregarConteudoPublico(oscAtual.id);
@@ -1632,13 +1650,20 @@ function criarLinhaConclusaoParticipante(application) {
     const completedLabel = document.createElement("label");
     const completed = document.createElement("input"); completed.type = "checkbox"; completed.dataset.concluiu = "true";
     completedLabel.append(completed, document.createTextNode(" Esta pessoa concluiu a atividade"));
-    const hoursLabel = document.createElement("label"); hoursLabel.textContent = "Horas realmente realizadas";
-    const hours = document.createElement("input"); hours.type = "number"; hours.min = "0.01"; hours.step = "0.25"; hours.inputMode = "decimal"; hours.dataset.horas = "true"; hours.disabled = true;
-    hoursLabel.append(hours);
+    const hoursLabel = document.createElement("label"); hoursLabel.textContent = "Horas realizadas (HH:mm)";
+    const hours = document.createElement("input"); hours.type = "text"; hours.inputMode = "text"; hours.placeholder = "06:01"; hours.pattern = "[0-9]{2,6}:[0-5][0-9]"; hours.autocomplete = "off"; hours.dataset.horas = "true"; hours.disabled = true;
+    hours.setAttribute("aria-label", `Horas realizadas para ${application.nomeCandidato || "participante aprovado"}`);
+    hours.addEventListener("input", () => hours.setCustomValidity(durationValidationMessage(hours.value)));
+    hoursLabel.append(hours, document.createTextNode("Formato de duração HH:mm; por exemplo, 06:01."));
     const fileLabel = document.createElement("label"); fileLabel.textContent = "Certificado (opcional; PDF, JPEG ou PNG, até 10 MB)";
     const file = document.createElement("input"); file.type = "file"; file.accept = "application/pdf,image/jpeg,image/png"; file.dataset.certificate = "true"; file.disabled = true;
     fileLabel.append(file);
-    completed.addEventListener("change", () => { hours.disabled = !completed.checked; file.disabled = !completed.checked; if (!completed.checked) { hours.value = ""; file.value = ""; } });
+    completed.addEventListener("change", () => {
+        hours.disabled = !completed.checked;
+        hours.required = completed.checked;
+        file.disabled = !completed.checked;
+        if (!completed.checked) { hours.value = ""; hours.setCustomValidity(""); file.value = ""; }
+    });
     row.append(legend, completedLabel, hoursLabel, fileLabel);
     return row;
 }

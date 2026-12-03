@@ -1,4 +1,5 @@
 import { getAPI_URL } from "./modoBack.js";
+import { createNavigationButton } from "./navigation-preferences.js";
 import { CAUSE_TAXONOMY, causeCategoriesForNgo, causeLabel } from "./cause-taxonomy.js";
 import { categoriasParaFiltro, filtrarOngs, sincronizarVisibilidadeOngs } from "./proximity-filter.js";
 
@@ -326,6 +327,11 @@ function criarCartao(ong, localizacao) {
         : null;
     info.appendChild(elemento("span", distancia === null ? "Distância indisponível" : `${distancia.toFixed(1)} km`));
 
+    const navigationButton = createNavigationButton({ name: ong.nome, latitude: ong.latitude, longitude: ong.longitude, address: ong.endereco });
+    if (navigationButton) {
+        info.appendChild(navigationButton);
+    }
+
     const link = elemento("a", "Ver OSC", "botao-ong");
     link.href = `${ROTAS.ongProfile}?id=${encodeURIComponent(ong.id)}`;
     card.append(molduraImagem, info, link);
@@ -340,6 +346,8 @@ function criarCartao(ong, localizacao) {
         const conteudoPopup = document.createElement("div");
         conteudoPopup.append(elemento("strong", ong.nome), document.createElement("br"), elemento("span", ong.categoria));
         if (ong.endereco) conteudoPopup.append(document.createElement("br"), elemento("span", ong.endereco));
+        const popupNavigation = createNavigationButton({ name: ong.nome, latitude: ong.latitude, longitude: ong.longitude, address: ong.endereco });
+        if (popupNavigation) conteudoPopup.append(document.createElement("br"), popupNavigation);
 
         const marcador = L.marker([ong.latitude, ong.longitude], {
             icon: L.divIcon({

@@ -9,6 +9,21 @@ async function importLogic(path) {
     return import(`data:text/javascript;base64,${Buffer.from(source).toString("base64")}`);
 }
 
+function declarationsForSelector(css, expectedSelector) {
+    const normalize = selector => selector.trim().replace(/\s*>\s*/g, ">").replace(/\s+/g, " ");
+    const rules = css.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}]+)\{([^{}]*)\}/g);
+    for (const [, selector, body] of rules) {
+        if (!selector.split(",").some(candidate => normalize(candidate) === normalize(expectedSelector))) continue;
+        return new Map(body.split(";").map(declaration => {
+            const separator = declaration.indexOf(":");
+            return separator < 0
+                ? null
+                : [declaration.slice(0, separator).trim().toLowerCase(), declaration.slice(separator + 1).trim()];
+        }).filter(Boolean));
+    }
+    return null;
+}
+
 test("moderation visibility retains zero-score history and hides truly empty personal records", async () => {
     const { possuiDadosDeModeracao, possuiHistoricoModeracaoOng } = await importLogic("public/components/moderation-profile-logic.js");
     assert.equal(possuiDadosDeModeracao({ score: 0, pointsHistory: [], appeals: [], temporaryRestrictionActive: false }), false);
@@ -36,7 +51,16 @@ test("profile separates the NGO accordion, keeps it collapsed, and omits empty h
     assert.doesNotMatch(script, /if \(!list\.children\.length\)|Nenhum recurso enviado\./);
     assert.doesNotMatch(script, /\bc\(0xb7\)/);
     assert.match(script, /void carregarResumoOrganizacoes\(organizations, state\)/);
-    assert.match(css, /\.moderation-profile__organizations > summary \{ display:flex; width:100%; min-height:50px/);
+    const summary = declarationsForSelector(css, ".moderation-profile__organizations > summary");
+    assert.ok(summary, "the NGO accordion summary has a styling rule");
+    assert.equal(summary.get("display"), "flex");
+    assert.equal(summary.get("width"), "100%");
+    assert.equal(summary.get("min-height"), "50px");
+    assert.equal(summary.get("box-sizing"), "border-box");
+    assert.equal(summary.get("cursor"), "pointer");
+    assert.equal(summary.get("overflow-wrap"), "anywhere");
+    const focus = declarationsForSelector(css, ".moderation-profile__organizations > summary:focus-visible");
+    assert.equal(focus?.get("outline"), "2px solid var(--gold)");
 });
 
 test("profile photo removal reports actionable failures and confirms uncertain responses from the owner profile", async () => {
@@ -92,7 +116,7 @@ test("activity tabs change availability only after valid owner-scoped totals and
         read("public/components/abas-perfil.js"),
         read("public/pages/perfil.html")
     ]);
-    assert.match(history, /definirAbaDisponivel\("aba-registro", visibility\.hasRecords\)/);
+    assert.match(history, /definirAbaDisponivel\("aba-registro", true\)/);
     assert.match(history, /if \(!response\.ok\) throw new Error/);
     assert.match(applications, /definirAbaDisponivel\("aba-candidaturas", totalElementos > 0\)/);
     assert.match(applications, /if \(!Number\.isSafeInteger\(totalElementos\) \|\| totalElementos < 0\)/);

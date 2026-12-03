@@ -8,6 +8,14 @@ const MESES_ABREVIADOS = {
     JUL: "07", AGO: "08", SET: "09", OUT: "10", NOV: "11", DEZ: "12"
 };
 
+let lerFiltrosRegistroAtivos = () => ({
+    activityType: "tudo", year: "", month: "", day: "", timeZone: "America/Sao_Paulo"
+});
+
+export function obterFiltrosRegistro() {
+    return Object.freeze({ ...lerFiltrosRegistroAtivos() });
+}
+
 function iniciarFiltrosRegistro() {
     const filtros = Array.from(document.querySelectorAll(".filtro"));
     const grupoFiltrosTipo = filtros[0]?.parentElement;
@@ -28,6 +36,20 @@ function iniciarFiltrosRegistro() {
     if (!lista || !registroVazio) return;
 
     let tipoAtivo = "tudo";
+
+    lerFiltrosRegistroAtivos = () => {
+        let timeZone = "America/Sao_Paulo";
+        try {
+            timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || timeZone;
+        } catch { /* mantém o fuso padrão da aplicação */ }
+        return {
+            activityType: tipoAtivo,
+            year: selecaoAno?.value ?? "",
+            month: selecaoMes?.value ?? "",
+            day: selecaoDia?.value ?? "",
+            timeZone
+        };
+    };
 
     function lerDataDoRegistro(registro) {
         if (registro.dataset.data && /^\d{4}-\d{2}-\d{2}$/.test(registro.dataset.data)) {

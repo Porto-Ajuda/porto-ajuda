@@ -58,6 +58,7 @@ public class OscDashboardService {
                        count(*) FILTER (WHERE c.status='DESISTIU') AS canceled,
                        count(*) FILTER (WHERE c.status='CONCLUIDA') AS completed,
                        COALESCE(sum(c.horas_realizadas) FILTER (WHERE c.status='CONCLUIDA'),0) AS completedHours,
+                       COALESCE(sum(round(c.horas_realizadas * 60)) FILTER (WHERE c.status='CONCLUIDA'),0) AS completedMinutes,
                        count(*) FILTER (WHERE c.status='CANCELADA_PELA_ONG') AS canceledByNgo
                   FROM candidaturas_voluntariado c JOIN vagas_voluntariado v ON v.id=c.id_vaga
                   JOIN post p ON p.id=v.id_post WHERE p.id_osc=?

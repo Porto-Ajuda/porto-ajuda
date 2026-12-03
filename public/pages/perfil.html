@@ -14,11 +14,13 @@
 
     <link rel="stylesheet" href="../styles/geral.css">
     <link rel="stylesheet" href="../styles/perfil.css">
+    <link rel="stylesheet" href="../styles/navigation-preferences.css">
     <link rel="stylesheet" href="../styles/ajuste-imagem.css">
     <link rel="stylesheet" href="../styles/candidaturas.css">
 
     <script type="module" src="../components/header_footer.js" defer></script>
     <script type="module" src="../components/perfil.js" defer></script>
+    <script type="module" src="../components/navigation-preferences.js" defer></script>
     <script type="module" src="../components/ajuste-imagem.js" defer></script>
     <script type="module" src="../components/moderation-profile.js" defer></script>
     <script type="module" src="../components/logout.js" defer></script>
@@ -320,6 +322,22 @@
                             <p id="registro-sem-atividades" class="registro-historico-sem-atividades" role="status" aria-live="polite" hidden>
                                 Seu histórico de atividades aparecerá aqui quando houver registros na sua conta.
                             </p>
+                            <section class="registro-exportar-relatorio" aria-labelledby="registro-exportar-titulo">
+                                <div class="registro-exportar-relatorio__texto">
+                                    <h3 id="registro-exportar-titulo">Leve seu histórico com você</h3>
+                                    <p>Inclui as atividades filtradas, gráficos e certificados disponíveis.</p>
+                                </div>
+                                <button class="botao registro-exportar-relatorio__botao" type="button"
+                                    id="registro-baixar-relatorio-pdf" aria-describedby="registro-exportar-descricao">
+                                    <i class="fa-solid fa-file-arrow-down" aria-hidden="true"></i>
+                                    <span data-pdf-download-label>Baixar relatório em PDF</span>
+                                </button>
+                                <span id="registro-exportar-descricao" class="registro-exportar-relatorio__ajuda">
+                                    O arquivo respeita os filtros de tipo e data selecionados acima.
+                                </span>
+                                <p id="registro-relatorio-status" class="registro-exportar-relatorio__status"
+                                    role="status" aria-live="polite" aria-atomic="true" hidden></p>
+                            </section>
 
                         </div>
 
@@ -594,6 +612,20 @@
 
                             </div>
 
+
+                            <section class="pa-navigation-preference" aria-labelledby="pa-navigation-preference-title">
+                                <h3 id="pa-navigation-preference-title">Navegação e transporte</h3>
+                                <p>Escolha qual aplicativo deseja utilizar para abrir a localização das organizações e iniciativas.</p>
+                                <label for="pa-navigation-preference">Aplicativo de navegação preferido</label>
+                                <select id="pa-navigation-preference">
+                                    <option value="ALWAYS_ASK">Perguntar sempre</option>
+                                    <option value="GOOGLE_MAPS">Google Maps</option>
+                                    <option value="WAZE">Waze</option>
+                                    <option value="UBER" disabled>Uber (integração não configurada)</option>
+                                </select>
+                                <button type="button" id="pa-navigation-save" class="botao botao-secundario">Salvar preferência</button>
+                                <p id="pa-navigation-preference-status" role="status" aria-live="polite"></p>
+                            </section>
 
                             <div class="grupo-botoes">
                                 <button class="botao botao-secundario" type="button" id="salvar-preferencias-acss">
@@ -1028,6 +1060,12 @@
                 <i class="fa-solid fa-circle-info" aria-hidden="true"></i>
                 Deseja realmente continuar?
             </p>
+
+            <label class="modal-confirmacao__confirmacao-senha" for="senha-confirmacao-exclusao">
+                Confirme sua senha atual para continuar
+                <input id="senha-confirmacao-exclusao" name="senhaConfirmacaoExclusao" type="password"
+                    autocomplete="current-password" maxlength="256" required>
+            </label>
 
             <div class="modal-confirmacao__acoes">
                 <button type="button" id="cancelar-modal-exclusao"

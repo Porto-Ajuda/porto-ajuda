@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="200" viewBox="0 0 320 200" fill="none" color="#EFBB48" aria-hidden="true" focusable="false">
+  <!-- Lucide icon: leaf. Copyright (c) 2026 Lucide Icons and Contributors; ISC License. See LICENSE-LUCIDE.txt. -->
+  <rect x="0" y="0" width="320" height="200" fill="#281447"/>
+  <circle cx="160" cy="100" r="44" fill="none" stroke="#EFBB48" stroke-width="2.5"/>
+  <g transform="translate(136 76) scale(2)" fill="none" stroke="#EFBB48" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+<path d="M11 20a10 10 0 0010-10 25.9 25.9 0 00-1.04-7.281 1 1 0 00-1.755-.325C15.833 5.5 13 5.5 9.8 6.1A7 7 0 0011 20" />
+  <path d="M2 21a5 5 0 012.911-4.544C7.613 15.212 8.351 15.24 11 13" />
+  </g>
+</svg>

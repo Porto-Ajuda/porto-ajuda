@@ -22,6 +22,31 @@ Execute o backend a partir de `backend` com `mvnw.cmd spring-boot:run` no Window
 
 O `.env` usa exclusivamente `DB_URL`, `DB_USER` e `DB_PASSWORD` para o datasource. O usuario pelo pooler Supabase deve preservar o identificador de projeto exigido pelo provedor.
 
+### Smoke local somente leitura
+
+O perfil `smoke` é opt-in: não existe `spring.profiles.active` padrão e produção não o ativa automaticamente. Ele mantém `spring.jpa.hibernate.ddl-auto=validate`, força `spring.datasource.hikari.read-only=true` e configura cada conexão PostgreSQL com `SET default_transaction_read_only=on`. Antes de criar o contexto, o preflight abre uma conexão somente leitura e exige Supabase, banco `postgres`, a role efetiva proprietária das tabelas de sessão e controle administrativo, acesso de leitura a `usuarios` e leitura somente; não imprime URL, hostname, role ou credenciais.
+
+Para iniciar, primeiro confira localmente que o `DB_URL` já configurado aponta para o projeto Supabase de desenvolvimento. Depois, no PowerShell, a partir de `backend`, execute:
+
+```powershell
+$env:SPRING_PROFILES_ACTIVE = 'smoke'
+$env:PORTO_AJUDA_SMOKE_CONFIRM_DEVELOPMENT_DATABASE = 'true'
+.\mvnw.cmd spring-boot:run
+```
+
+O perfil desativa seed de papéis, rotinas de limpeza, retenção da Sophie, entrega de outbox administrativo, workers de IA e atualização de notícias. A flag `APP_SUPPORT_ASSISTANT_ACTION_RETENTION_WORKER_ENABLED` (propriedade `app.support-assistant.action-retention-worker.enabled`) permanece `true` por padrão fora do perfil. Como variáveis do processo têm precedência sobre arquivos de configuração, o preflight recusa o smoke se um override ambiental reativar qualquer tarefa, desligar a proteção read-only, trocar `ddl-auto` ou alterar a porta.
+
+O perfil não desativa filtros de segurança. Durante o smoke, limite as requisições a `GET` público e a uma leitura privada sem credenciais; não envie formulários, não chame fluxos de recuperação/autenticação e não use rotas administrativas que executem ações. A proteção read-only do PostgreSQL também rejeita gravações acidentais nesse processo.
+
+Após encerrar o processo, remova a seleção temporária do perfil e a confirmação:
+
+```powershell
+Remove-Item Env:SPRING_PROFILES_ACTIVE -ErrorAction SilentlyContinue
+Remove-Item Env:PORTO_AJUDA_SMOKE_CONFIRM_DEVELOPMENT_DATABASE -ErrorAction SilentlyContinue
+```
+
+Não defina essas variáveis no serviço de produção. Não use o perfil para aplicar schema ou executar migrações.
+
 ## Railway
 
 O repositorio nao contem arquivo versionado de configuracao Railway. Cadastre `DB_URL`, `DB_USER` e `DB_PASSWORD` no painel de variaveis do servico. A execucao local e o deploy usam a mesma configuracao PostgreSQL, sem alternancia por perfil.

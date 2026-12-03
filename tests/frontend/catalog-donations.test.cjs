@@ -58,3 +58,17 @@ test("legacy donation links land in the catalog and management cards use theme v
     assert.match(home, /href="\/catalogo\?categoria=doacoes"/);
     assert.doesNotMatch(home, /href="\/doacao-ong"/);
 });
+
+test("obsolete contribution stub is retired while the canonical donation catalog remains linked", async () => {
+    const pageController = await file("backend/src/main/java/com/portoajuda/aplicacao_osc/controller/PageController.java");
+    const vercel = await file("vercel.json");
+    const home = await file("public/pages/Porto-Ajuda.html");
+
+    assert.doesNotMatch(pageController, /@GetMapping\("\/contribuicao"\)/);
+    assert.doesNotMatch(vercel, /"source": "\/contribuicao"/);
+    await assert.rejects(
+        readFile(resolve(__dirname, "../../public/pages/contribuicao.html")),
+        { code: "ENOENT" }
+    );
+    assert.match(home, /href="\/catalogo\?categoria=doacoes"/);
+});

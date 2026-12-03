@@ -2,7 +2,9 @@
 package com.portoajuda.aplicacao_osc.service;
 
 import com.portoajuda.aplicacao_osc.entity.SessaoUsuario;
+import com.portoajuda.aplicacao_osc.entity.RefreshTokenConsumido;
 import com.portoajuda.aplicacao_osc.entity.Usuario;
+import com.portoajuda.aplicacao_osc.repository.RefreshTokenConsumidoRepository;
 import com.portoajuda.aplicacao_osc.repository.SessaoUsuarioRepository;
 
 import lombok.RequiredArgsConstructor;
@@ -29,8 +31,10 @@ public class SessaoUsuarioService {
     private static final Duration DURACAO_INATIVIDADE = Duration.ofDays(30);
 
     private static final Duration DURACAO_MAXIMA_PERSISTENTE = Duration.ofDays(180);
+    private static final Duration JANELA_REFRESH_CONCORRENTE = Duration.ofSeconds(30);
 
     private final SessaoUsuarioRepository sessaoRepository;
+    private final RefreshTokenConsumidoRepository refreshTokenConsumidoRepository;
 
     private final SecureRandom secureRandom = new SecureRandom();
 
@@ -87,6 +91,20 @@ public class SessaoUsuarioService {
         Optional<SessaoUsuario> resultado = sessaoRepository.findByTokenHash(hash);
 
         if (resultado.isEmpty()) {
+            RefreshTokenConsumido consumido = refreshTokenConsumidoRepository.findByTokenHash(hash).orElse(null);
+            if (consumido == null) return Optional.empty();
+
+            Long sessaoId = consumido.getSessao().getId();
+            SessaoUsuario sessao = sessaoRepository.findByIdForUpdate(sessaoId).orElse(null);
+            if (sessao == null || !sessaoAtiva(sessao, Instant.now())) return Optional.empty();
+
+            Instant agora = Instant.now();
+            if (consumido.getConsumidoEm().plus(JANELA_REFRESH_CONCORRENTE).isAfter(agora)) {
+                throw new RefreshConcorrenteException();
+            }
+
+            sessao.setRevogadaEm(agora);
+            sessaoRepository.save(sessao);
             return Optional.empty();
         }
 
@@ -118,6 +136,7 @@ public class SessaoUsuarioService {
         // Gera um novo token; o anterior deixa de ser válido.
         String novoRefreshToken = gerarTokenAleatorio();
 
+        refreshTokenConsumidoRepository.save(new RefreshTokenConsumido(sessao, hash, agora));
         sessao.setTokenHash(calcularHash(novoRefreshToken));
         sessao.setUltimaAtividadeEm(agora);
 
@@ -125,6 +144,13 @@ public class SessaoUsuarioService {
 
         return Optional.of(
                 new SessaoCriada(salva, novoRefreshToken));
+    }
+
+    private boolean sessaoAtiva(SessaoUsuario sessao, Instant agora) {
+        boolean expirada = !sessao.getExpiraEm().isAfter(agora);
+        boolean inativa = sessao.isLembrarDeMim()
+                && !sessao.getUltimaAtividadeEm().plus(DURACAO_INATIVIDADE).isAfter(agora);
+        return !sessao.isRevogada() && !expirada && !inativa && sessao.getUsuario().isEnabled();
     }
 
     /**
@@ -256,5 +282,11 @@ public class SessaoUsuarioService {
     public record SessaoCriada(
             SessaoUsuario sessao,
             String refreshToken) {
+    }
+
+    public static final class RefreshConcorrenteException extends RuntimeException {
+        public RefreshConcorrenteException() {
+            super("Já existe uma renovação de sessão em andamento.");
+        }
     }
 }

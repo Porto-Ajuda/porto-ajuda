@@ -1,4 +1,5 @@
 import { labelModerationOrigin, labelModerationStatus, labelModerationSubject } from "./moderation-labels.js";
+import { AdminReportQueueError, fetchAdminReportQueuePage } from "./admin-report-queue.js";
 import { getAPI_URL } from "./modoBack.js";
 import {
     AdminRequestError,
@@ -16,6 +17,7 @@ import {
 import { initializeAdminAssignments } from "./admin-assignments.js";
 import { initializeAdminVerification } from "./admin-verification.js";
 import { initializeAdminSupport } from "./admin-support.js";
+import { initializeAdminSocialNews } from "./admin-social-news.js";
 
 (() => {
     "use strict";
@@ -74,6 +76,7 @@ import { initializeAdminSupport } from "./admin-support.js";
         appealsPage: document.getElementById("recursos-admin"),
         verificationPage: document.getElementById("verificacao-representantes-admin"),
         supportPage: document.getElementById("atendimentos-admin"),
+        socialNewsPage: document.getElementById("noticias-sociais-admin"),
         reportStatus: document.getElementById("status-denuncias"),
         reportList: document.getElementById("lista-denuncias"),
         reportDetail: document.getElementById("detalhe-denuncia-admin"),
@@ -114,7 +117,8 @@ import { initializeAdminSupport } from "./admin-support.js";
         { id: "nav-entidades", permission: "ENTITY_READ" },
         { id: "nav-recursos", permission: "APPEAL_READ" },
         { id: "nav-verificacao-representantes", permission: "NGO_VERIFICATION_READ" },
-        { id: "nav-atendimentos", permission: "SUPPORT_READ" }
+        { id: "nav-atendimentos", permission: "SUPPORT_READ" },
+        { id: "nav-noticias-sociais", permission: "SOCIAL_NEWS_READ" }
     ]);
 
     let requestVersion = 0;
@@ -130,6 +134,7 @@ import { initializeAdminSupport } from "./admin-support.js";
     let verificationFeatureEnabled = false;
     let verificationPanel = null;
     let supportPanel = null;
+    let socialNewsPanel = null;
 
     function limparDadosProtegidos({ keepLogout = false } = {}) {
         clearProtectedDashboard({
@@ -149,6 +154,7 @@ import { initializeAdminSupport } from "./admin-support.js";
         elements.appealsPage.hidden = true;
         elements.verificationPage.hidden = true;
         elements.supportPage.hidden = true;
+        elements.socialNewsPage.hidden = true;
         elements.reportList.replaceChildren();
         elements.reportDetail.replaceChildren();
         elements.reportDetail.hidden = true;
@@ -157,6 +163,7 @@ import { initializeAdminSupport } from "./admin-support.js";
         assignmentPanel?.clear();
         verificationPanel?.clear();
         supportPanel?.clear();
+        socialNewsPanel?.clear();
     }
 
     function limparAutorizacao() {
@@ -188,6 +195,7 @@ import { initializeAdminSupport } from "./admin-support.js";
             : page === "appeals" ? "nav-recursos"
             : page === "verification" ? "nav-verificacao-representantes"
             : page === "support" ? "nav-atendimentos"
+            : page === "social-news" ? "nav-noticias-sociais"
             : hash === "#indicadores" ? "nav-indicadores"
                 : hash === "#atividade" ? "nav-atividade" : "nav-visao-geral";
         elements.menu.querySelectorAll(".admin-nav__link").forEach(link => {
@@ -205,11 +213,13 @@ import { initializeAdminSupport } from "./admin-support.js";
         elements.appealsPage.hidden = page !== "appeals";
         elements.verificationPage.hidden = page !== "verification";
         elements.supportPage.hidden = page !== "support";
+        elements.socialNewsPage.hidden = page !== "social-news";
         elements.breadcrumbTitle.textContent = page === "administrators" ? "Administradores"
             : page === "reports" ? "Denúncias" : page === "entities" ? "Entidades"
                 : page === "appeals" ? "Recursos" : "Visão geral";
         if (page === "verification") elements.breadcrumbTitle.textContent = "Verificação de ONGs";
         if (page === "support") elements.breadcrumbTitle.textContent = "Atendimentos";
+        if (page === "social-news") elements.breadcrumbTitle.textContent = "Notícias sociais";
         atualizarNavegacaoAtiva(page);
     }
 
@@ -334,6 +344,8 @@ import { initializeAdminSupport } from "./admin-support.js";
     });
 
     supportPanel = initializeAdminSupport({ apiUrl: API_URL, authorization,
+        onUnauthorized: () => encerrarComSessaoExpirada("Sua sessão administrativa expirou ou foi revogada.") });
+    socialNewsPanel = initializeAdminSocialNews({ apiUrl: API_URL, authorization,
         onUnauthorized: () => encerrarComSessaoExpirada("Sua sessão administrativa expirou ou foi revogada.") });
 
     async function obterSessao(signal) {
@@ -588,6 +600,18 @@ import { initializeAdminSupport } from "./admin-support.js";
                 return;
             }
 
+            if (requestedPage === "social-news") {
+                if (!authorization.hasPermission("SOCIAL_NEWS_READ")) {
+                    mostrarFalhaModulo("social-news", "Seu perfil administrativo não pode consultar notícias sociais.");
+                    return;
+                }
+                mostrarPagina("social-news");
+                elements.loading.hidden = true;
+                await socialNewsPanel.load(0);
+                sessionValidated = true;
+                return;
+            }
+
             mostrarPagina("dashboard");
             if (!authorization.hasPermission("DASHBOARD_READ")) {
                 mostrarAcessoNegado("Seu perfil administrativo não tem permissão para consultar o dashboard.");
@@ -672,34 +696,51 @@ import { initializeAdminSupport } from "./admin-support.js";
         try{const response=await fetch(`${API_URL}/admin/moderation/capabilities`,{credentials:"include",cache:"no-store",signal,headers:{Accept:"application/json"}});if(response.status===401)return encerrarComSessaoExpirada();if(!response.ok)return;const result=await response.json();pointsFeatureEnabled=result.pointsEnabled===true;pointsFeatureLoaded=true;}catch(error){if(error?.name!=="AbortError")pointsFeatureLoaded=false;}
     }
     async function carregarDenuncias(offset = offsetDenuncias, signal) {
-        offsetDenuncias = Math.max(0, offset);
+        offsetDenuncias = Math.max(0, Math.trunc(offset));
         elements.reportStatus.textContent = "Carregando a fila…";
         elements.reportList.setAttribute("aria-busy", "true");
-        const params = new URLSearchParams({ offset: String(offsetDenuncias), limit: String(tamanhoPaginaDenuncias) });
-        if (elements.reportFilter.value) params.set("tipo", elements.reportFilter.value);
-        params.set("estado", elements.reportState.value);
+        elements.reportPrevious.disabled = true;
+        elements.reportNext.disabled = true;
         try {
-            const response = await fetch(`${API_URL}/admin/denuncias?${params}`, {
-                credentials: "include", cache: "no-store", headers: { Accept: "application/json" }, signal
+            const page = await fetchAdminReportQueuePage({
+                apiUrl: API_URL,
+                offset: offsetDenuncias,
+                limit: tamanhoPaginaDenuncias,
+                tipo: elements.reportFilter.value,
+                estado: elements.reportState.value,
+                signal
             });
-            if (response.status === 401) return encerrarComSessaoExpirada();
-            if (response.status === 403) return mostrarAcessoNegado("Seu perfil não pode consultar esta fila.");
-            if (!response.ok) throw new Error("queue");
-            const page = await response.json();
-            if (!Array.isArray(page.itens)) throw new Error("queue-shape");
+            if (signal?.aborted) return;
+            if (offsetDenuncias > 0 && offsetDenuncias >= page.totalItens) {
+                const lastOffset = Math.max(0, Math.floor((page.totalItens - 1) / tamanhoPaginaDenuncias) * tamanhoPaginaDenuncias);
+                if (lastOffset !== offsetDenuncias) return await carregarDenuncias(lastOffset, signal);
+            }
             elements.reportList.replaceChildren();
             elements.reportDetail.replaceChildren();
             elements.reportDetail.hidden = true;
             for (const item of page.itens) elements.reportList.append(criarCartaoDenuncia(item));
             elements.reportStatus.textContent = page.itens.length
                 ? `${page.totalItens} alvo(s) nesta fila.`
-                : "Não há alvos nesta fila.";
+                : "Nenhuma denúncia encontrada.";
             elements.reportPageLabel.textContent = `Página ${Math.floor(offsetDenuncias / tamanhoPaginaDenuncias) + 1}`;
             elements.reportPrevious.disabled = offsetDenuncias === 0;
-            elements.reportNext.disabled = page.itens.length < tamanhoPaginaDenuncias;
+            elements.reportNext.disabled = !page.temProximaPagina;
         } catch (error) {
-            if (error?.name === "AbortError") return;
-            elements.reportStatus.textContent = "Não foi possível carregar a fila. Tente novamente.";
+            if (error?.name === "AbortError" || signal?.aborted) return;
+            elements.reportList.replaceChildren();
+            elements.reportDetail.replaceChildren();
+            elements.reportDetail.hidden = true;
+            if (error instanceof AdminReportQueueError && error.status === 401) {
+                return encerrarComSessaoExpirada();
+            }
+            if (error instanceof AdminReportQueueError && error.status === 403) {
+                return mostrarAcessoNegado(error.message);
+            }
+            elements.reportStatus.textContent = error?.kind === "shape"
+                ? "A fila retornou dados inconsistentes. Atualize para tentar novamente."
+                : error?.status >= 500
+                    ? `O servidor não conseguiu carregar a fila (HTTP ${error.status}). Atualize para tentar novamente.`
+                    : "Não foi possível carregar a fila. Verifique a conexão e tente novamente.";
         } finally {
             elements.reportList.setAttribute("aria-busy", "false");
         }
@@ -1529,7 +1570,8 @@ import { initializeAdminSupport } from "./admin-support.js";
     let lastHandledHash = window.location.hash || "#visao-geral";
     window.addEventListener("hashchange", () => {
         const requestedPage = paginaSolicitada();
-        if ((assignmentPanel.isMutating() || verificationPanel.isMutating() || supportPanel.isMutating()) && requestedPage !== activePage) {
+        if ((assignmentPanel.isMutating() || verificationPanel.isMutating() || supportPanel.isMutating()
+                || socialNewsPanel.isMutating()) && requestedPage !== activePage) {
             window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}${lastHandledHash}`);
             return;
         }

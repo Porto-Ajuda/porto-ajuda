@@ -5,11 +5,14 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataAccessException;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 /** Removes five-minute previews and 30-day retry receipts even for conversations without messages. */
 @Component
+@ConditionalOnProperty(prefix = "app.support-assistant.action-retention-worker", name = "enabled",
+        havingValue = "true", matchIfMissing = true)
 public class SupportVolunteerActionRetentionJob {
     private static final Logger log = LoggerFactory.getLogger(SupportVolunteerActionRetentionJob.class);
     private final SupportVolunteerApplicationDraftRepository drafts;

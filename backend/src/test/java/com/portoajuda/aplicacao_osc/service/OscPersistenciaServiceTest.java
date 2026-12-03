@@ -28,6 +28,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.Optional;
+import java.util.HashSet;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -122,6 +123,34 @@ class OscPersistenciaServiceTest {
         assertEquals(CausaSocial.EDUCACAO, resposta.causaPrincipal());
         assertEquals(Set.of(CausaSocial.SAUDE), resposta.causasSecundarias());
         assertEquals(Set.of(3, 4, 17), resposta.ods());
+    }
+
+    @Test
+    void aceitaTodasAsCausasDaTaxonomiaAtualEMultiplasSecundarias() {
+        when(oscRepository.existsByCnpj(any())).thenReturn(false);
+        when(usuarioRepository.findById(7)).thenReturn(Optional.of(usuario));
+        when(roleRepository.findByNome("OSC")).thenReturn(Optional.of(role));
+        when(oscRepository.save(any(Osc.class))).thenAnswer(invocacao -> {
+            Osc osc = invocacao.getArgument(0);
+            ReflectionTestUtils.setField(osc, "id", 81);
+            return osc;
+        });
+
+        CausaSocial[] causas = CausaSocial.values();
+        for (int i = 0; i < causas.length; i++) {
+            CausaSocial principal = causas[i];
+            Set<CausaSocial> secundarias = new HashSet<>(Set.of(causas[(i + 1) % causas.length], causas[(i + 2) % causas.length]));
+            RequestOscDTO pedido = dados(Set.of(), principal, secundarias, null);
+
+            service.salvar(pedido, 7, new Coordenadas(-23.5, -46.6), null);
+
+            ArgumentCaptor<Osc> captor = ArgumentCaptor.forClass(Osc.class);
+            verify(oscRepository, atLeastOnce()).save(captor.capture());
+            Osc salva = captor.getAllValues().get(captor.getAllValues().size() - 1);
+            assertEquals(principal, salva.getCausaPrincipal());
+            assertEquals(secundarias, salva.getCausasSecundarias());
+        }
+        verify(oscRepository, times(causas.length)).flush();
     }
 
     @Test

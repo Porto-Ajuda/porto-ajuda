@@ -46,6 +46,29 @@ test("password validation recovers from a failed policy check, then a mismatch, 
     assert.match(script, /if \(!travaEnvioCadastro\.tentarIniciar\(\)\) return/);
 });
 
+test("password policy has an inclusive 8–128 Unicode code point range", async () => {
+    const { validarSenhasCadastro } = await importLogic("public/components/cadastro-logic.js");
+    assert.equal(validarSenhasCadastro("Abc123!", "Abc123!").erroSenha,
+        "A senha precisa ter pelo menos 8 caracteres.");
+    assert.equal(validarSenhasCadastro("Abcdef1!", "Abcdef1!").erroSenha, "");
+    const maxAscii = "A" + "b".repeat(125) + "1!";
+    const maxUnicode = "A" + "b".repeat(124) + "1!😀";
+    assert.equal(Array.from(maxAscii).length, 128);
+    assert.equal(validarSenhasCadastro(maxAscii, maxAscii).erroSenha, "");
+    assert.equal(Array.from(maxUnicode).length, 128);
+    assert.equal(validarSenhasCadastro(maxUnicode, maxUnicode).erroSenha, "");
+    assert.equal(validarSenhasCadastro(maxUnicode + "x", maxUnicode + "x").erroSenha,
+        "A senha precisa ter no máximo 128 caracteres.");
+    assert.equal(validarSenhasCadastro("Abcdef1!😀", "Abcdef1!😀").erroSenha, "");
+    const [script, html] = await Promise.all([
+        read("public/components/cadastro.js"), read("public/pages/login.html")
+    ]);
+    assert.match(script, /reqMaximo\.style\.display = maximo \? "none" : "block"/);
+    assert.match(html, /id="req-maximo">Até 128 caracteres/);
+    assert.doesNotMatch(html, /id="senha-texto"[^>]*maxlength/i,
+        "The UI must reject an overlong password instead of silently truncating it.");
+});
+
 test("CPF formatting accepts raw/formatted input and keeps the caret at the same digit in the middle", async () => {
     const { formatarCpfCadastro } = await importLogic("public/components/cadastro-logic.js");
 
@@ -91,6 +114,9 @@ test("registration email trims, completes a valid local part, and rejects incomp
     assert.match(script, /emailCadastro\.addEventListener\("blur",[\s\S]*normalizarEmailVisivel/);
     assert.match(script, /normalizarEmailVisivel\(\{ reportarErro: true \}\)/);
     assert.match(script, /email: emailCadastro\.value/);
+    assert.match(script, /termosUsoAceitos: termos\.checked/);
+    assert.match(script, /politicaPrivacidadeCiente: termos\.checked/);
+    assert.match(html, /id="check-termos"[^>]*required/);
 });
 
 test("date of birth accepts the 16th birthday, rejects future or impossible dates, and handles 120", async () => {

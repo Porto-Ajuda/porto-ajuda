@@ -6,6 +6,35 @@ export function normalizarTextoBusca(valor) {
         .replace(/[^\p{L}\p{N}]/gu, "");
 }
 
+export function normalizarFraseBusca(valor) {
+    return String(valor || "")
+        .normalize("NFD")
+        .replace(/\p{M}/gu, "")
+        .toLocaleLowerCase("pt-BR")
+        .replace(/[^\p{L}\p{N}]+/gu, " ")
+        .trim()
+        .replace(/\s+/gu, " ");
+}
+
+export function corresponderTextoBusca(campos, consulta) {
+    const entrada = String(consulta ?? "").trim();
+    const frase = normalizarFraseBusca(entrada);
+    if (!frase) return true;
+
+    const textos = (Array.isArray(campos) ? campos : [campos])
+        .map(normalizarFraseBusca)
+        .filter(Boolean);
+    if (textos.join(" ").includes(frase)) return true;
+
+    const normalizada = entrada.normalize("NFD").replace(/\p{M}/gu, "");
+    const temSeparadores = /[^\p{L}\p{N}]/u.test(normalizada);
+    const compacta = normalizarTextoBusca(entrada);
+    // Compact matching is reserved for long, unseparated queries such as "casadaesperanca".
+    if (temSeparadores || compacta.length < 8) return false;
+
+    return textos.some(texto => normalizarTextoBusca(texto).includes(compacta));
+}
+
 export function filtrarOngs(ongs, categoriaId, termoBusca) {
     const termo = normalizarTextoBusca(termoBusca);
     const categoria = String(categoriaId || "");

@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="200" viewBox="0 0 320 200" fill="none" color="#EFBB48" aria-hidden="true" focusable="false">
+  <!-- Lucide icon: shield-plus. Copyright (c) 2026 Lucide Icons and Contributors; ISC License. See LICENSE-LUCIDE.txt. -->
+  <rect x="0" y="0" width="320" height="200" fill="#281447"/>
+  <circle cx="160" cy="100" r="44" fill="none" stroke="#EFBB48" stroke-width="2.5"/>
+  <g transform="translate(136 76) scale(2)" fill="none" stroke="#EFBB48" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" />
+  <path d="M9 12h6" />
+  <path d="M12 9v6" />
+  </g>
+</svg>

@@ -5,10 +5,12 @@ import com.portoajuda.aplicacao_osc.admin.AdminAssignmentService;
 import com.portoajuda.aplicacao_osc.admin.AdminRbacInvariantService;
 import com.portoajuda.aplicacao_osc.dto.request.RequestLoginDTO;
 import com.portoajuda.aplicacao_osc.dto.request.RequestUsuarioDTO;
+import com.portoajuda.aplicacao_osc.dto.request.RequestCadastroUsuarioDTO;
 import com.portoajuda.aplicacao_osc.dto.response.ResponseUsuarioDTO;
 import com.portoajuda.aplicacao_osc.entity.Role;
 import com.portoajuda.aplicacao_osc.entity.SessaoUsuario;
 import com.portoajuda.aplicacao_osc.entity.Usuario;
+import com.portoajuda.aplicacao_osc.entity.UsuarioAceite;
 import com.portoajuda.aplicacao_osc.enums.Genero;
 import com.portoajuda.aplicacao_osc.repository.RoleRepository;
 import com.portoajuda.aplicacao_osc.repository.AdminAuthChallengeRepository;
@@ -16,6 +18,7 @@ import com.portoajuda.aplicacao_osc.repository.CodigoAutenticacaoRepository;
 import com.portoajuda.aplicacao_osc.repository.PhoneVerificationChallengeRepository;
 import com.portoajuda.aplicacao_osc.repository.RecuperacaoSenhaRepository;
 import com.portoajuda.aplicacao_osc.repository.UsuarioRepository;
+import com.portoajuda.aplicacao_osc.repository.UsuarioAceiteRepository;
 import com.portoajuda.aplicacao_osc.segurity.JwtService;
 import com.portoajuda.aplicacao_osc.utils.Cpf;
 import com.portoajuda.aplicacao_osc.utils.Email;
@@ -45,12 +48,17 @@ import java.util.List;
 @RequiredArgsConstructor
 public class UsuarioService {
 
+        static final String VERSAO_TERMOS_USO = "2026-11-29";
+        static final String VERSAO_POLITICA_PRIVACIDADE = "2026-11-29";
+        private static final String ORIGEM_ACEITE_CADASTRO = "CADASTRO_SELF_SERVICE";
+
         private static final Logger log = LoggerFactory.getLogger(UsuarioService.class);
 
         private static final ZoneId ZONA_APLICACAO = ZoneId.of("America/Sao_Paulo");
 
         private final PasswordEncoder passwordEncoder;
         private final UsuarioRepository usuarioRepository;
+        private final UsuarioAceiteRepository usuarioAceiteRepository;
         private final JwtService jwtService;
         private final RoleRepository roleRepository;
         private final EmailService emailService;
@@ -71,7 +79,13 @@ public class UsuarioService {
         private final UsuarioLoginService usuarioLoginService;
 
         @Transactional
-        public void signup(RequestUsuarioDTO usuarioDTO, String enderecoRemoto) {
+        public void signup(RequestCadastroUsuarioDTO usuarioDTO, String enderecoRemoto) {
+
+                if (!usuarioDTO.termosUsoAceitos() || !usuarioDTO.politicaPrivacidadeCiente()) {
+                        throw new IllegalArgumentException(
+                                        "É necessário aceitar os Termos de Uso e confirmar ciência da Política de Privacidade.");
+                }
+                PoliticaSenhaUsuario.validar(usuarioDTO.senha());
 
                 if (!autenticacaoAbuso.permitirCadastro(enderecoRemoto)) {
                         throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
@@ -87,16 +101,7 @@ public class UsuarioService {
                         throw conflitoCadastro();
                 }
 
-                int idade = Period.between(
-                                usuarioDTO.dataNascimento(),
-                                LocalDate.now(ZONA_APLICACAO)).getYears();
-
-                if (idade < 16) {
-                        throw new BadCredentialsException("A idade mínima é de 16 anos");
-                }
-                if (idade > 120) {
-                        throw new BadCredentialsException("A idade máxima é de 120 anos");
-                }
+                validarIdade(usuarioDTO.dataNascimento(), LocalDate.now(ZONA_APLICACAO));
 
                 Usuario usuario = new Usuario();
 
@@ -122,6 +127,14 @@ public class UsuarioService {
                         // A constraint persistente também cobre cadastros concorrentes.
                         throw conflitoCadastro();
                 }
+
+                Instant aceiteEm = Instant.now();
+                usuarioAceiteRepository.saveAll(List.of(
+                                new UsuarioAceite(usuarioSalvo, "TERMOS_USO", VERSAO_TERMOS_USO,
+                                                aceiteEm, ORIGEM_ACEITE_CADASTRO),
+                                new UsuarioAceite(usuarioSalvo, "POLITICA_PRIVACIDADE",
+                                                VERSAO_POLITICA_PRIVACIDADE, aceiteEm,
+                                                ORIGEM_ACEITE_CADASTRO)));
 
                 String token = jwtService.generateEmailVerificationToken(usuarioSalvo);
 
@@ -192,10 +205,20 @@ public class UsuarioService {
                 return resultado;
         }
         @Transactional
-        public LocalDateTime solicitarExclusao(Integer usuarioId) {
+        public LocalDateTime solicitarExclusao(Integer usuarioId, String senhaAtual) {
+                if (!autenticacaoAbuso.permitirConfirmacaoExclusao(usuarioId)) {
+                        throw new BadCredentialsException("Não foi possível confirmar sua identidade.");
+                }
                 adminRbacInvariantService.lockEligibilityChanges();
                 Usuario usuario = usuarioRepository.findByIdForUpdate(usuarioId)
                                 .orElseThrow(() -> new IllegalArgumentException("Usuário não existe"));
+
+                if (senhaAtual == null || senhaAtual.isBlank()
+                                || !passwordEncoder.matches(senhaAtual, usuario.getSenha())) {
+                        autenticacaoAbuso.registrarFalhaConfirmacaoExclusao(usuarioId);
+                        throw new BadCredentialsException("Não foi possível confirmar sua identidade.");
+                }
+                autenticacaoAbuso.limparFalhasConfirmacaoExclusao(usuarioId);
 
                 LocalDateTime solicitacaoExistente = usuario.getDataSolicitacaoExclusao();
                 LocalDateTime exclusaoExistente = usuario.getDataExclusaoAgendada();
@@ -242,6 +265,13 @@ public class UsuarioService {
 
         static LocalDateTime calcularDataExclusao(LocalDateTime solicitadaEm) {
                 return solicitadaEm.plusMonths(6);
+        }
+
+        static int validarIdade(LocalDate nascimento, LocalDate hoje) {
+                int idade = Period.between(nascimento, hoje).getYears();
+                if (idade < 16) throw new BadCredentialsException("A idade mínima é de 16 anos");
+                if (idade > 120) throw new BadCredentialsException("A idade máxima é de 120 anos");
+                return idade;
         }
 
         public boolean cancelarExclusao(String email, String senha, String enderecoRemoto) {
@@ -323,7 +353,7 @@ public class UsuarioService {
         }
 
         public void validarNovaSenha(Usuario usuario, String senha) {
-                validarSenha(senha);
+                PoliticaSenhaUsuario.validar(senha);
                 if (passwordEncoder.matches(senha, usuario.getSenha())) {
                         throw new IllegalArgumentException("A nova senha deve ser diferente da senha atual.");
                 }
@@ -347,17 +377,6 @@ public class UsuarioService {
                 invalidarDesafiosVerificacao(usuario.getId());
                 recuperacaoSenhaRepository.invalidateForUser(usuario.getId(), Instant.now());
                 adminPrivilegedSessionService.revogarTodasDoUsuario(usuario.getId(), "PASSWORD_CHANGED");
-        }
-
-        private void validarSenha(String senha) {
-                if (senha == null || senha.length() < 8 || senha.length() > 128
-                                || !senha.matches("(?s).*[A-Z].*")
-                                || !senha.matches("(?s).*[a-z].*")
-                                || !senha.matches("(?s).*[0-9].*")
-                                || !senha.matches("(?s).*[^A-Za-z0-9].*")) {
-                        throw new IllegalArgumentException(
-                                        "A senha deve ter ao menos 8 caracteres, incluindo maiúscula, minúscula, número e caractere especial.");
-                }
         }
 
         public ResponseUsuarioDTO view(Usuario usuario) {

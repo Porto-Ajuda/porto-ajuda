@@ -101,7 +101,8 @@ const ADMIN_MODULE_HASHES = Object.freeze({
     "#recursos": "appeals",
     "#verificacao-representantes": "verification",
     "#administradores": "administrators",
-    "#atendimentos": "support"
+    "#atendimentos": "support",
+    "#noticias-sociais": "social-news"
 });
 
 /** Resolves direct links to supported admin modules without treating module errors as logout. */
@@ -117,7 +118,8 @@ export function renderAdminModuleFailure(document, page, message) {
         appeals: ["status-recursos-admin", "lista-recursos-admin"],
         verification: ["status-verificacao-representantes", "lista-verificacao-representantes"],
         administrators: ["status-administradores", "linhas-administradores"],
-        support: ["status-atendimentos-admin", "lista-atendimentos-admin"]
+        support: ["status-atendimentos-admin", "lista-atendimentos-admin"],
+        "social-news": ["status-noticias-sociais-admin", "lista-noticias-sociais-admin"]
     };
     const target = targets[page];
     if (!target) return false;

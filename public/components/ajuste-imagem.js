@@ -73,7 +73,7 @@ function dimensoesExibicao() {
 function clampPan() {
     const { width } = dimensoesExibicao();
     const crop = calcularRecorte({ sourceWidth: bitmap.width, sourceHeight: bitmap.height,
-        aspectRatio: view.aspect, zoom, panX, panY, viewWidth: width });
+        aspectRatio: view.aspect, zoom, panX, panY, viewWidth: width, fit: view.fit });
     panX = crop.panX; panY = crop.panY;
 }
 
@@ -86,7 +86,10 @@ function desenhar() {
     context.setTransform(dpr, 0, 0, dpr, 0, 0);
     context.clearRect(0, 0, width, height);
     clampPan();
-    const scale = Math.max(width / bitmap.width, height / bitmap.height) * zoom;
+    const baseScale = view.fit === "contain"
+        ? Math.min(width / bitmap.width, height / bitmap.height, 1)
+        : Math.max(width / bitmap.width, height / bitmap.height);
+    const scale = baseScale * zoom;
     const drawnWidth = bitmap.width * scale;
     const drawnHeight = bitmap.height * scale;
     context.drawImage(bitmap,
@@ -101,10 +104,15 @@ async function abrir(input, file) {
     if (file.size <= 0 || file.size > MAX_FILE_BYTES) throw new Error("A imagem precisa ter até 10 MB.");
     if (!context) throw new Error("Este navegador não oferece suporte ao ajuste de imagem. Tente outro navegador ou dispositivo.");
     sourceFile = file;
-    view = { aspect: getAspect(input), circle: input.dataset.previewShape === "circle" };
+    view = {
+        aspect: getAspect(input),
+        circle: input.dataset.previewShape === "circle",
+        fit: input.dataset.imageFit === "contain" ? "contain" : "cover"
+    };
     zoom = 1; panX = 0; panY = 0;
     zoomInput.value = "1";
     dialog.classList.toggle("dialogo-ajuste-imagem--circular", view.circle);
+    dialog.classList.toggle("dialogo-ajuste-imagem--transparente", view.fit === "contain");
     dialog.querySelector("#titulo-ajuste-imagem").textContent = input.dataset.imageTitle || "Ajustar imagem";
     status.textContent = "Carregando pré-visualização…";
     applyButton.disabled = true;
@@ -178,20 +186,26 @@ function cancelar() {
 function criarArquivoRecortado(input) {
     const { width, height } = dimensoesExibicao();
     const crop = calcularRecorte({ sourceWidth: bitmap.width, sourceHeight: bitmap.height,
-        aspectRatio: view.aspect, zoom, panX, panY, viewWidth: width });
+        aspectRatio: view.aspect, zoom, panX, panY, viewWidth: width, fit: view.fit });
     const output = document.createElement("canvas");
     output.width = crop.outputWidth;
     output.height = crop.outputHeight;
-    const outputType = formatoSaidaImagem(sourceFile.type).mimeType;
+    const outputFormat = formatoSaidaImagem(sourceFile.type, { preserveTransparency: view.fit === "contain" });
+    const outputType = outputFormat.mimeType;
     const outputContext = output.getContext("2d", { alpha: outputType === "image/png" });
+    outputContext.clearRect(0, 0, output.width, output.height);
     if (outputType === "image/jpeg") {
         outputContext.fillStyle = "#ffffff";
         outputContext.fillRect(0, 0, output.width, output.height);
     }
-    outputContext.drawImage(bitmap, crop.x, crop.y, crop.width, crop.height, 0, 0, output.width, output.height);
+    if (view.fit === "contain") {
+        outputContext.drawImage(bitmap, crop.outputX, crop.outputY, crop.outputImageWidth, crop.outputImageHeight);
+    } else {
+        outputContext.drawImage(bitmap, crop.x, crop.y, crop.width, crop.height, 0, 0, output.width, output.height);
+    }
     return new Promise((resolve, reject) => output.toBlob(blob => {
         if (!blob) { reject(new Error("Não foi possível preparar a imagem. Tente outra.")); return; }
-        const extension = formatoSaidaImagem(sourceFile.type).extension;
+        const extension = outputFormat.extension;
         const baseName = sourceFile.name.replace(/\.[^.]+$/, "") || "imagem";
         resolve(new File([blob], `${baseName}-ajustada.${extension}`, { type: outputType, lastModified: Date.now() }));
     }, outputType, outputType === "image/jpeg" ? 0.92 : undefined));

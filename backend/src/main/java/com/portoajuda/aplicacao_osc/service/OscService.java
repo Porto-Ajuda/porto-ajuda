@@ -33,11 +33,12 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.TransactionException;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.client.RestClientException;
@@ -45,6 +46,7 @@ import org.springframework.web.server.ResponseStatusException;
 import org.springframework.beans.factory.annotation.Autowired;
 
 import java.io.IOException;
+import java.sql.SQLException;
 import java.time.LocalDateTime;
 import java.util.HashSet;
 import java.util.List;
@@ -161,7 +163,6 @@ public class OscService {
     // CADASTRO
     // =====================================================
 
-    @Transactional
     public ResponseOscDTO create(
             RequestOscDTO oscDTO,
             Usuario usuarioAuth,
@@ -169,7 +170,6 @@ public class OscService {
         return create(oscDTO, usuarioAuth, logo, null);
     }
 
-    @Transactional
     public ResponseOscDTO create(
             RequestOscDTO oscDTO,
             Usuario usuarioAuth,
@@ -184,26 +184,26 @@ public class OscService {
         if(moderationPoints!=null) moderationPoints.requireBusinessMutationAllowed(usuarioAuth.getId(),null);
         String representacaoValidada = verificationService == null
                 ? null : verificationService.validateRegistrationRepresentation(representacao);
-
-        if (oscRepository.existsByCnpj(new Cnpj(oscDTO.cnpj()))) {
-            throw new ResponseStatusException(
-                    HttpStatus.CONFLICT,
-                    "Já existe uma organização cadastrada com este CNPJ.");
-        }
-
-        validarCnpjNoCadastro(oscDTO.cnpj());
-
-        Coordenadas coordenadas = geocodingService.buscarCoordenadas(
-                oscDTO.pais(),
-                oscDTO.estado(),
-                oscDTO.cep(),
-                oscDTO.cidade(),
-                oscDTO.rua(),
-                oscDTO.numero());
-
         SupabaseStorageService.ArquivoEnviado arquivoLogo = null;
 
         try {
+            Cnpj cnpj = new Cnpj(oscDTO.cnpj());
+            if (oscRepository.existsByCnpj(cnpj)) {
+                throw new ResponseStatusException(
+                        HttpStatus.CONFLICT,
+                        "Já existe uma organização cadastrada com este CNPJ.");
+            }
+
+            validarCnpjNoCadastro(oscDTO.cnpj());
+
+            Coordenadas coordenadas = geocodingService.buscarCoordenadas(
+                    oscDTO.pais(),
+                    oscDTO.estado(),
+                    oscDTO.cep(),
+                    oscDTO.cidade(),
+                    oscDTO.rua(),
+                    oscDTO.numero());
+
             if (logo != null && !logo.isEmpty()) {
                 try {
                     arquivoLogo = supabaseStorageService.enviarLogoOsc(
@@ -231,18 +231,95 @@ public class OscService {
                     arquivoLogo == null ? null : arquivoLogo.url(),
                     representacaoValidada);
 
-        } catch (DataIntegrityViolationException erro) {
-            removerLogoSeNecessario(arquivoLogo);
-
-            throw new ResponseStatusException(
-                    HttpStatus.CONFLICT,
-                    "O CNPJ já está cadastrado ou os dados conflitam com uma restrição existente.",
-                    erro);
-
-        } catch (RuntimeException erro) {
+        } catch (ResponseStatusException erro) {
             removerLogoSeNecessario(arquivoLogo);
             throw erro;
+        } catch (IllegalArgumentException erro) {
+            removerLogoSeNecessario(arquivoLogo);
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Os dados do cadastro são inválidos.");
+        } catch (RuntimeException erro) {
+            removerLogoSeNecessario(arquivoLogo);
+            if (!isDatabaseFailure(erro)) {
+                log.error("Falha inesperada no cadastro de ONG; tipo={}", erro.getClass().getSimpleName());
+                throw new ResponseStatusException(
+                        HttpStatus.INTERNAL_SERVER_ERROR,
+                        "Não foi possível concluir o cadastro da ONG. Tente novamente mais tarde.");
+            }
+
+            if (cnpjJaExisteAposFalha(oscDTO.cnpj())) {
+                throw new ResponseStatusException(
+                        HttpStatus.CONFLICT,
+                        "Já existe uma organização cadastrada com este CNPJ.");
+            }
+
+            String constraint = constraintName(erro);
+            logDatabaseFailure(erro, constraint);
+            if (isCauseTaxonomyConstraint(constraint)) {
+                throw new ResponseStatusException(
+                        HttpStatus.SERVICE_UNAVAILABLE,
+                        "O banco ainda não está sincronizado com a taxonomia de causas. Tente novamente mais tarde.");
+            }
+            throw new ResponseStatusException(
+                    HttpStatus.INTERNAL_SERVER_ERROR,
+                    "Não foi possível concluir o cadastro da ONG. Tente novamente mais tarde.");
         }
+    }
+
+    private boolean cnpjJaExisteAposFalha(String valor) {
+        try {
+            return oscRepository.existsByCnpj(new Cnpj(valor));
+        } catch (RuntimeException erroConsulta) {
+            log.warn("Não foi possível revalidar duplicidade de CNPJ após falha; tipo={}",
+                    erroConsulta.getClass().getSimpleName());
+            return false;
+        }
+    }
+
+    private boolean isDatabaseFailure(Throwable erro) {
+        for (Throwable atual = erro; atual != null; atual = atual.getCause()) {
+            if (atual instanceof DataAccessException
+                    || atual instanceof TransactionException
+                    || atual instanceof SQLException) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private String constraintName(Throwable erro) {
+        for (Throwable atual = erro; atual != null; atual = atual.getCause()) {
+            if (atual instanceof org.hibernate.exception.ConstraintViolationException violation) {
+                return violation.getConstraintName();
+            }
+            if (atual instanceof org.postgresql.util.PSQLException postgresError
+                    && postgresError.getServerErrorMessage() != null) {
+                return postgresError.getServerErrorMessage().getConstraint();
+            }
+        }
+        return null;
+    }
+
+    private String sqlState(Throwable erro) {
+        for (Throwable atual = erro; atual != null; atual = atual.getCause()) {
+            if (atual instanceof SQLException sqlError && sqlError.getSQLState() != null) {
+                return sqlError.getSQLState();
+            }
+        }
+        return "unknown";
+    }
+
+    private boolean isCauseTaxonomyConstraint(String constraint) {
+        return "osc_causas_causa_check".equals(constraint)
+                || "osc_causas_causa_principal_check".equals(constraint)
+                || "ck_osc_causas_causa".equals(constraint)
+                || "ck_osc_causas_principal".equals(constraint)
+                || "ck_osc_causas_sem_repetir_principal".equals(constraint);
+    }
+
+    private void logDatabaseFailure(Throwable erro, String constraint) {
+        log.error("Falha de persistência no cadastro de ONG; tipo={} sqlState={} constraint={}",
+                erro.getClass().getSimpleName(), sqlState(erro),
+                constraint == null ? "unknown" : constraint);
     }
 
     private void validarCnpjNoCadastro(String cnpj) {
@@ -305,11 +382,16 @@ public class OscService {
         }
 
         try {
+            // A commit error can have an ambiguous client-side outcome. Keep an
+            // object that the database actually references; remove only an orphan.
+            if (oscRepository.existsByLogo(logo.url())) {
+                return;
+            }
             supabaseStorageService.removerLogoOsc(logo.caminho());
 
         } catch (RuntimeException erroLimpeza) {
-            org.slf4j.LoggerFactory.getLogger(OscService.class)
-                    .warn("Falha ao limpar logo temporário após erro de persistência.");
+            log.warn("Não foi possível confirmar/limpar logo após falha no cadastro; tipo={}",
+                    erroLimpeza.getClass().getSimpleName());
         }
     }
 

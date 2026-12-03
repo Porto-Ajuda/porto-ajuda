@@ -1,6 +1,5 @@
 <!DOCTYPE html>
 <html lang="pt-BR">
-
 <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -9,29 +8,9 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="../styles/geral.css">
     <link rel="stylesheet" href="../styles/iniciativas.css">
-
     <script type="module" src="../components/header_footer.js" defer></script>
-
-    <script>
-        document.addEventListener("DOMContentLoaded", () => {
-
-            const elementosSurgir = document.querySelectorAll(".surgir");
-
-            const observador = new IntersectionObserver((entradas) => {
-                entradas.forEach(entrada => {
-                    if (entrada.isIntersecting) {
-                        entrada.target.classList.add("active");
-                    }
-                });
-            }, { threshold: 0.15 });
-
-            elementosSurgir.forEach(el => observador.observe(el));
-
-        });
-    </script>
-
+    <script type="module" src="../components/noticias-sociais.js" defer></script>
 </head>
-
 <body>
     <header class="navbar"></header>
     <div class="stars"></div>
@@ -39,45 +18,24 @@
         <section class="noticias">
             <section class="introducao_jornal">
                 <h1 class="titulo">Campanhas <b>Sociais</b></h1>
-                <p class="subtitulo">As iniciativas de ajuda social da baixada santista mais recentes</p>
+                <p class="subtitulo">Iniciativas sociais recentes de todo o Brasil, com prioridade para a Baixada Santista</p>
             </section>
         </section>
-        <section class="esperanca">
-            <div class="divider">
-                <img class="lua lua-bg-top" src="../assets/moon.png" alt="lua dividindo tela">
-            </div>
+        <section class="esperanca" aria-hidden="true">
+            <div class="divider"><img class="lua lua-bg-top" src="../assets/moon.png" alt=""></div>
         </section>
-         <section class="noticias">
-            <section class="noticia">
-                <img src="../assets/campanha_briquedos.png" alt="Imagem de campanha de brinquedos">
-                <div class="noticia_informacao">
-                    <p class="noticia_categoria">Crianças</p>
-                    <h2 class="manchete">Arrecadação de Brinquedos em Santos</h2>
-                    <p class="noticia_subtitulo">Fundo Social de Santos (Av. Conselheiro Nébias, 388) recebe doações de brinquedos novos ou em ótimo estado até 7 de outubro, de segunda a sexta, das 9h às 17h, para mais de 100 entidades que atendem crianças na cidade.</p>
-                    <a href="" class="acessar_noticia">Leia mais -></a>
-                </div>
-            </section>
-            <section class="noticia">
-                <img src="../assets/Campanha-vacinacao.jpg" alt="">
-                <div class="noticia_informacao">
-                    <p class="noticia_categoria">Vacinação</p>
-                    <h2 class="manchete">Hotel de Santos participa de campanha de multivacinação</h2>
-                    <p class="noticia_subtitulo">Ação neste sábado (19), das 9h às 13h, no Comfort Santos Hotel, em frente à Rua Thiago Tacão — parceria com a Secretaria Municipal de Saúde de Santos atende crianças, jovens, adultos e idosos com vacinas do Calendário Nacional, mediante documento com foto..</p>
-                    <a href="" class="acessar_noticia">Leia mais -></a>
-                </div>
-            </section>
-            <section class="noticia">
-                <img src="../assets/fundo-social-arrecada-chuvas.jpg" alt="">
-                <div class="noticia_informacao">
-                    <p class="noticia_categoria">Emergências Climáticas</p>
-                    <h2 class="manchete">Fundo social mobiliza pessoas para arrecadação para famílias no vale do ribeira</h2>
-                    <p class="noticia_subtitulo">Fundo Social de Santos (Av. Conselheiro Nébias, 388, Encruzilhada) arrecada até sexta (18), das 9h às 18h, alimentos, água, fraldas, itens de higiene e ração para famílias desabrigadas pelas enchentes do rio Ribeira de Iguape, que já deixaram centenas de desalojados em Eldorado, Registro, Sete Barras e Iguape.</p>
-                    <a href="" class="acessar_noticia">Leia mais -></a>
-                </div>
-            </section>
-         </section>
+        <section class="noticias noticias-sociais" aria-labelledby="lista-noticias-titulo">
+            <h2 id="lista-noticias-titulo" class="sr-only">Notícias sociais recentes</h2>
+            <p id="noticias-sociais-status" role="status" aria-live="polite" tabindex="-1">Carregando notícias sociais…</p>
+            <div id="noticias-sociais-lista" class="noticias-sociais-lista"></div>
+            <nav id="noticias-sociais-paginacao" class="noticias-sociais-paginacao" aria-label="Paginação de notícias sociais" hidden>
+              <button id="noticias-sociais-anterior" class="noticias-sociais-paginacao__seta" type="button" aria-label="Notícias anteriores" disabled>←</button>
+              <span id="noticias-sociais-pagina" aria-live="polite"></span>
+              <button id="noticias-sociais-proxima" class="noticias-sociais-paginacao__seta" type="button" aria-label="Próximas notícias" disabled>→</button>
+            </nav>
+            <p class="noticias-sociais-aviso">Referências de iniciativas sociais verificadas por curadoria automática ou manual, sempre com link para a publicação original.</p>
+        </section>
     </main>
-      <footer id="footer"></footer>
+    <footer id="footer"></footer>
 </body>
-
 </html>

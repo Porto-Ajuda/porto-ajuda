@@ -169,7 +169,7 @@ class SupportAssistantServiceTest {
 
         verify(applications).listarMinhas(eq(owner), any(org.springframework.data.domain.Pageable.class));
         verify(provider).respond(argThat(input -> input.publicSources().stream().anyMatch(source ->
-                "CONTA".equals(source.category()) && source.summary().contains("4.5") && source.summary().contains("certificado dispon\u00edvel")
+                "CONTA".equals(source.category()) && source.summary().contains("04:30") && source.summary().contains("certificado dispon\u00edvel")
                         && !source.summary().contains("nota privada"))));
         assertTrue(result.messages().stream().anyMatch(message -> message.senderType().equals("AI")
                 && message.body().contains("conclu\u00edda com as horas registradas")));
@@ -212,7 +212,7 @@ class SupportAssistantServiceTest {
         ReflectionTestUtils.setField(service, "ngoDashboard", dashboard);
         when(dashboard.dashboard(7, owner)).thenReturn(java.util.Map.of(
                 "scope", java.util.Map.of("ngoName", "ONG teste"),
-                "applications", java.util.Map.of("pending", 2L, "accepted", 1L, "completed", 3L, "completedHours", new java.math.BigDecimal("4.5")),
+                "applications", java.util.Map.of("pending", 2L, "accepted", 1L, "completed", 3L, "completedMinutes", 270L),
                 "opportunities", java.util.Map.of("availableSlots", 1L, "occupiedSlots", 1L),
                 "pendingActions", java.util.Map.of("pendingApplications", 2L),
                 "campaigns", java.util.Map.of("available", true, "confirmedNetRaisedCents", 123456L),
@@ -223,7 +223,7 @@ class SupportAssistantServiceTest {
 
         verify(dashboard).dashboard(7, owner);
         verify(provider).respond(argThat(input -> input.publicSources().stream().anyMatch(source ->
-                source.summary().contains("2 candidaturas pendentes") && source.summary().contains("4.5 horas registradas")
+                source.summary().contains("2 candidaturas pendentes") && source.summary().contains("04:30 (HH:mm) de horas registradas")
                         && source.summary().replace('\u00a0', ' ').contains("R$ 1.234,56")
                         && source.summary().contains("saldo dispon\u00edvel para saque: Indispon\u00edvel"))));
     }

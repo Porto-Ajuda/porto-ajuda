@@ -39,10 +39,6 @@
       "destination": "/pages/catalogo"
     },
     {
-      "source": "/contribuicao",
-      "destination": "/pages/contribuicao"
-    },
-    {
       "source": "/doacao-ong",
       "destination": "/pages/catalogo"
     },

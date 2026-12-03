@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="referrer" content="no-referrer">
+    <title>Certificado de voluntariado | Porto Ajuda</title>
+    <style>
+        :root { color-scheme: light dark; font-family: Arial, sans-serif; }
+        body { margin: 0; min-height: 100vh; background: #211735; color: #fff; }
+        main { display: flex; min-height: 100vh; flex-direction: column; padding: 16px; box-sizing: border-box; }
+        h1 { margin: 0 0 10px; color: #f5b52e; font-size: 1.15rem; }
+        #certificado-status { margin: 0 0 12px; }
+        #certificado-pdf { flex: 1; width: 100%; min-height: 70vh; border: 1px solid #8069a4; border-radius: 8px; background: #fff; }
+        [hidden] { display: none !important; }
+    </style>
+    <script type="module" src="../components/certificado-viewer.js" defer></script>
+</head>
+<body>
+    <main>
+        <h1>Certificado de voluntariado</h1>
+        <p id="certificado-status" role="status" aria-live="polite">Carregando certificado…</p>
+        <iframe id="certificado-pdf" title="Certificado de voluntariado" hidden></iframe>
+    </main>
+</body>
+</html>

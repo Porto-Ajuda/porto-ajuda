@@ -144,6 +144,10 @@ import org.springframework.beans.factory.annotation.Autowired;
                 verificationService.createInitialApplication(salva.getId(), usuarioId, representacao);
             }
 
+            // Materialize entity and collection writes before returning so an
+            // integrity error reaches OscService while its compensation scope is active.
+            oscRepository.flush();
+
             return new ResponseOscDTO(
                     salva.getId(),
                     salva.getCnpj().getCnpj(),

@@ -57,6 +57,7 @@ import {
     const textoSeguranca = document.getElementById("texto-seguranca");
 
     const reqTamanho = document.getElementById("req-tamanho");
+    const reqMaximo = document.getElementById("req-maximo");
     const reqMaiuscula = document.getElementById("req-maiuscula");
     const reqMinuscula = document.getElementById("req-minuscula");
     const reqNumero = document.getElementById("req-numero");
@@ -263,6 +264,7 @@ import {
         textoSeguranca.textContent = "Digite uma senha";
 
         reqTamanho.style.display = "block";
+        reqMaximo.style.display = "block";
         reqMaiuscula.style.display = "block";
         reqMinuscula.style.display = "block";
         reqNumero.style.display = "block";
@@ -476,9 +478,10 @@ import {
     function atualizarIndicadoresSenha() {
         const senha = senhaCadastro.value;
         const regras = verificarSenhaCadastro(senha);
-        const { tamanho, maiuscula, minuscula, numero, especial } = regras;
+        const { tamanho, maximo, maiuscula, minuscula, numero, especial } = regras;
 
         reqTamanho.style.display = tamanho ? "none" : "block";
+        reqMaximo.style.display = maximo ? "none" : "block";
         reqMaiuscula.style.display = maiuscula ? "none" : "block";
         reqMinuscula.style.display = minuscula ? "none" : "block";
         reqNumero.style.display = numero ? "none" : "block";
@@ -492,7 +495,7 @@ import {
         if (numero) pontos++;
         if (especial) pontos++;
 
-        if (pontos === 5) {
+        if (pontos === 5 && maximo) {
 
             requisitosSenha.style.display = "none";
 
@@ -504,7 +507,9 @@ import {
 
         nivelSenha.style.width = `${pontos * 20}%`;
 
-        if (senha.length === 0) {
+        if (!maximo) {
+            textoSeguranca.textContent = "A senha precisa ter no máximo 128 caracteres";
+        } else if (senha.length === 0) {
             textoSeguranca.textContent = "Digite uma senha";
         } else if (pontos <= 2) {
             textoSeguranca.textContent = "Senha fraca";
@@ -596,7 +601,9 @@ import {
 
             telefone: somenteNumeros(telefone.value),
 
-            senha: senhaCadastro.value
+            senha: senhaCadastro.value,
+            termosUsoAceitos: termos.checked,
+            politicaPrivacidadeCiente: termos.checked
         };
 
         if (!travaEnvioCadastro.tentarIniciar()) return;

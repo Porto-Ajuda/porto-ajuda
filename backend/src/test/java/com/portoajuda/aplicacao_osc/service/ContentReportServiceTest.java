@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -16,6 +17,7 @@ import com.portoajuda.aplicacao_osc.admin.AdminPermission;
 import com.portoajuda.aplicacao_osc.admin.AdminProfile;
 import com.portoajuda.aplicacao_osc.dto.request.RequestContentReportDTO;
 import com.portoajuda.aplicacao_osc.dto.request.RequestContentReportDecisionDTO;
+import com.portoajuda.aplicacao_osc.dto.response.AdminContentReportQueueItemDTO;
 import com.portoajuda.aplicacao_osc.entity.Osc;
 import com.portoajuda.aplicacao_osc.entity.Post;
 import com.portoajuda.aplicacao_osc.entity.Usuario;
@@ -33,6 +35,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Optional;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -41,6 +44,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.server.ResponseStatusException;
 
 @ExtendWith(MockitoExtension.class)
@@ -65,6 +69,42 @@ class ContentReportServiceTest {
         RequestContentReportDecisionDTO request = new RequestContentReportDecisionDTO(
                 RequestContentReportDecisionDTO.Decisao.DISMISS, null, null, "Legacy compatible justification.");
         assertEquals(false, request.restringirVisibilidade());
+    }
+
+    @Test void generalPendingQueueIncludesUnassignedTargetsForAnyAuthorizedReportReader() {
+        var pendingTarget = new AdminContentReportQueueItemDTO("POST", 900, "Publicação", "ONG", 2, 1,
+                false, false, NOW);
+        when(reports.queue(null, "PENDING", 48, 24, 24, 25, 0)).thenReturn(List.of(pendingTarget));
+
+        assertEquals(List.of(pendingTarget), service.queue(null, null, 25, 0));
+
+        verify(admin).requirePermission(AdminPermission.REPORT_READ);
+        verify(reports).queue(null, "PENDING", 48, 24, 24, 25, 0);
+    }
+
+    @Test void queueRejectsAdministratorsWithoutReportReadPermissionBeforeQueryingData() {
+        doThrow(new AccessDeniedException("Missing report read permission."))
+                .when(admin).requirePermission(AdminPermission.REPORT_READ);
+
+        assertThrows(AccessDeniedException.class, () -> service.queue(null, "PENDING", 25, 0));
+
+        verifyNoInteractions(reports);
+    }
+
+    @Test void queueStatusAndTypeFiltersAreValidatedAndPassedToTheRepository() {
+        when(reports.queue("POST", "ACTIVE", 48, 24, 24, 25, 25)).thenReturn(List.of());
+        when(reports.queue("CAMPAIGN", "RESOLVED", 48, 24, 24, 25, 0)).thenReturn(List.of());
+        when(reports.queueCount("POST", "ACTIVE")).thenReturn(3L);
+
+        assertEquals(List.of(), service.queue("POST", "active", 25, 25));
+        assertEquals(List.of(), service.queue("CAMPAIGN", "RESOLVED", 25, 0));
+        assertEquals(3L, service.countAlvos("POST", "ACTIVE"));
+        assertEquals(400, assertThrows(ResponseStatusException.class,
+                () -> service.queue("POST", "ASSIGNED_TO_ME", 25, 0)).getStatusCode().value());
+
+        verify(reports).queue("POST", "ACTIVE", 48, 24, 24, 25, 25);
+        verify(reports).queue("CAMPAIGN", "RESOLVED", 48, 24, 24, 25, 0);
+        verify(reports).queueCount("POST", "ACTIVE");
     }
 
     @BeforeEach void setup() {

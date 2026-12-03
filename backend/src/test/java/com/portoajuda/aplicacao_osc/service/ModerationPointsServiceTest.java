@@ -12,6 +12,7 @@ import com.portoajuda.aplicacao_osc.dto.request.RequestModerationAppealDecisionD
 import com.portoajuda.aplicacao_osc.dto.request.RequestModerationPointAdjustmentDTO;
 import com.portoajuda.aplicacao_osc.entity.OscMembros;
 import com.portoajuda.aplicacao_osc.entity.Usuario;
+import com.portoajuda.aplicacao_osc.enums.CargoOsc;
 import com.portoajuda.aplicacao_osc.repository.ModerationPointsRepository;
 import com.portoajuda.aplicacao_osc.repository.OscMembrosRepository;
 import java.time.Clock;
@@ -25,6 +26,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.web.server.ResponseStatusException;
 
 @ExtendWith(MockitoExtension.class)
@@ -37,6 +39,11 @@ class ModerationPointsServiceTest {
     private final AdminActor superAdmin=new AdminActor(900,UUID.randomUUID(),AdminProfile.SUPER_ADMIN);
 
     @BeforeEach void setup(){service=new ModerationPointsService(repository,admin,members,true,Clock.fixed(NOW,ZoneOffset.UTC));}
+
+    private static OscMembros membership(CargoOsc cargo){OscMembros member=mock(OscMembros.class);when(member.getCargoOsc()).thenReturn(cargo);return member;}
+    private static ModerationPointsRepository.DecisionEvidence campaignDecision(long decisionId,int campaignId,Integer ownerOscId){
+        return new ModerationPointsRepository.DecisionEvidence(decisionId,"CAMPAIGN",campaignId,"UPHOLD","Decision",900,ownerOscId);
+    }
 
     @Test void upheldPostPenalizesPersistedAuthorAndStartsTemporaryWindowAtFive(){
         when(repository.decision(77)).thenReturn(new ModerationPointsRepository.DecisionEvidence(77,"POST",501,"UPHOLD","Reason",900,42));
@@ -213,18 +220,120 @@ class ModerationPointsServiceTest {
         verify(repository,never()).submitAppeal(anyLong(),anyString(),anyInt(),anyInt(),anyString());
     }
 
+    @Test void ngoCreatorCanAppealCampaignDecisionAgainstOwningNgo(){
+        Usuario requester=mock(Usuario.class);when(requester.getId()).thenReturn(42);
+        when(repository.decision(96)).thenReturn(campaignDecision(96,700,19));
+        OscMembros ngoMember=membership(CargoOsc.CRIADOR);
+        when(members.findByOsc_IdAndUsuario_Id(19,42)).thenReturn(java.util.Optional.of(ngoMember));
+        when(repository.decisionUnreversedPoints(96)).thenReturn(2L);
+        when(repository.submitAppeal(96,"OSC",19,42,"Campaign appeal")).thenReturn(11L);
+
+        assertEquals(11L,service.fileAppeal(96,"Campaign appeal",requester));
+        verify(repository).lockUser(42);verify(repository).lockOsc(19);
+        verify(repository).submitAppeal(96,"OSC",19,42,"Campaign appeal");
+    }
+
+    @Test void ngoAdministratorCanAppealCampaignDecisionAgainstOwningNgo(){
+        Usuario requester=mock(Usuario.class);when(requester.getId()).thenReturn(43);
+        when(repository.decision(97)).thenReturn(campaignDecision(97,701,19));
+        OscMembros ngoMember=membership(CargoOsc.ADMINISTRADOR);
+        when(members.findByOsc_IdAndUsuario_Id(19,43)).thenReturn(java.util.Optional.of(ngoMember));
+        when(repository.decisionUnreversedPoints(97)).thenReturn(1L);
+        when(repository.submitAppeal(97,"OSC",19,43,"Admin campaign appeal")).thenReturn(12L);
+        assertEquals(12L,service.fileAppeal(97,"Admin campaign appeal",requester));
+        verify(repository).submitAppeal(97,"OSC",19,43,"Admin campaign appeal");
+    }
+
+    @Test void ngoEditorAndMemberCannotAppealCampaignDecision(){
+        for(CargoOsc role:java.util.List.of(CargoOsc.EDITOR,CargoOsc.MEMBRO)){
+            clearInvocations(repository,members);
+            Usuario requester=mock(Usuario.class);when(requester.getId()).thenReturn(44);
+            when(repository.decision(98)).thenReturn(campaignDecision(98,702,19));
+            OscMembros ngoMember=membership(role);
+            when(members.findByOsc_IdAndUsuario_Id(19,44)).thenReturn(java.util.Optional.of(ngoMember));
+            assertEquals(HttpStatus.NOT_FOUND,assertThrows(ResponseStatusException.class,
+                    ()->service.fileAppeal(98,"Insufficient role",requester)).getStatusCode());
+            verify(repository,never()).submitAppeal(anyLong(),anyString(),anyInt(),anyInt(),anyString());
+        }
+    }
+
+    @Test void coincidentalUserAndNgoIdsDoNotGrantCampaignAppealAccess(){
+        Usuario requester=mock(Usuario.class);when(requester.getId()).thenReturn(19);
+        when(repository.decision(100)).thenReturn(campaignDecision(100,704,19));
+        when(members.findByOsc_IdAndUsuario_Id(19,19)).thenReturn(java.util.Optional.empty());
+        assertEquals(HttpStatus.NOT_FOUND,assertThrows(ResponseStatusException.class,
+                ()->service.fileAppeal(100,"Coincidental ID appeal",requester)).getStatusCode());
+        verify(repository,never()).submitAppeal(anyLong(),anyString(),anyInt(),anyInt(),anyString());
+    }
+
+    @Test void campaignWithoutOwningNgoAndMissingDecisionAreRejected(){
+        Usuario requester=mock(Usuario.class);when(requester.getId()).thenReturn(42);
+        when(repository.decision(101)).thenReturn(campaignDecision(101,705,null));
+        assertEquals(HttpStatus.NOT_FOUND,assertThrows(ResponseStatusException.class,
+                ()->service.fileAppeal(101,"Invalid campaign appeal",requester)).getStatusCode());
+        when(repository.decision(102)).thenThrow(new IllegalArgumentException("Decision not found"));
+        assertEquals(HttpStatus.NOT_FOUND,assertThrows(ResponseStatusException.class,
+                ()->service.fileAppeal(102,"Missing decision appeal",requester)).getStatusCode());
+        verifyNoInteractions(members);
+        verify(repository,never()).submitAppeal(anyLong(),anyString(),anyInt(),anyInt(),anyString());
+    }
+
+    @Test void userAndOscAppealOwnershipBehaviorRemainsIntact(){
+        Usuario user=mock(Usuario.class);when(user.getId()).thenReturn(42);
+        when(repository.decision(103)).thenReturn(new ModerationPointsRepository.DecisionEvidence(103,"POST",509,"UPHOLD","Decision",900,42));
+        when(repository.decisionUnreversedPoints(103)).thenReturn(1L);
+        when(repository.submitAppeal(103,"USER",42,42,"User appeal")).thenReturn(13L);
+        assertEquals(13L,service.fileAppeal(103,"User appeal",user));
+
+        Usuario ngoAdmin=mock(Usuario.class);when(ngoAdmin.getId()).thenReturn(43);
+        when(repository.decision(104)).thenReturn(new ModerationPointsRepository.DecisionEvidence(104,"OSC",19,"UPHOLD","Decision",900,null));
+        OscMembros ngoMember=membership(CargoOsc.ADMINISTRADOR);
+        when(members.findByOsc_IdAndUsuario_Id(19,43)).thenReturn(java.util.Optional.of(ngoMember));
+        when(repository.decisionUnreversedPoints(104)).thenReturn(1L);
+        when(repository.submitAppeal(104,"OSC",19,43,"OSC appeal")).thenReturn(14L);
+        assertEquals(14L,service.fileAppeal(104,"OSC appeal",ngoAdmin));
+    }
+
+    @Test void duplicateCampaignAppealStillUsesSingleAppealPerDecisionRule(){
+        Usuario requester=mock(Usuario.class);when(requester.getId()).thenReturn(42);
+        when(repository.decision(105)).thenReturn(campaignDecision(105,706,19));
+        OscMembros ngoMember=membership(CargoOsc.CRIADOR);
+        when(members.findByOsc_IdAndUsuario_Id(19,42)).thenReturn(java.util.Optional.of(ngoMember));
+        when(repository.decisionUnreversedPoints(105)).thenReturn(2L);
+        when(repository.submitAppeal(105,"OSC",19,42,"Duplicate appeal")).thenThrow(new DuplicateKeyException("duplicate decision"));
+        assertEquals(HttpStatus.CONFLICT,assertThrows(ResponseStatusException.class,
+                ()->service.fileAppeal(105,"Duplicate appeal",requester)).getStatusCode());
+    }
+
     @Test void successfulAppealAddsOneFullCompensatingEntry(){
         when(admin.requirePermission(AdminPermission.APPEAL_RESOLVE)).thenReturn(superAdmin);
         var appeal=new ModerationPointsRepository.AppealEvidence(82,78,42,null,42,"PENDING",0,"Appeal",901);
-        when(repository.appealTarget(82)).thenReturn(appeal);when(repository.appealForUpdate(82)).thenReturn(appeal);
+        when(repository.appealTarget(82)).thenReturn(appeal);
         when(repository.decisionUnreversedPoints(78)).thenReturn(3L);when(repository.score("USER",42)).thenReturn(3L);
         when(repository.subjectExists("USER",42)).thenReturn(true);
         when(repository.restriction("USER",42)).thenReturn(new ModerationPointsRepository.Restriction(NOW.minus(Duration.ofDays(2)),NOW.plus(Duration.ofDays(12)),false));
         when(repository.ledgerByReference(UUID.nameUUIDFromBytes("appeal:82".getBytes(java.nio.charset.StandardCharsets.UTF_8)))).thenReturn(null);
         when(repository.addLedger(eq("USER"),eq(42),eq(-3),eq("APPEAL_CORRECTION"),eq(78L),eq(82L),any(UUID.class),eq(900),eq("SUPER_ADMIN"),eq("Accept response"))).thenReturn(57L);
+        var reviewedAppeal=new ModerationPointsRepository.AppealEvidence(82,78,42,null,42,"ACCEPTED",3,"Appeal",901);
+        when(repository.appealForUpdate(82)).thenReturn(appeal,reviewedAppeal);
         service.decideAppeal(82,new RequestModerationAppealDecisionDTO(RequestModerationAppealDecisionDTO.Decision.ACCEPT,null,"Accept response"));
+        assertEquals(HttpStatus.CONFLICT,assertThrows(ResponseStatusException.class,()->service.decideAppeal(82,
+                new RequestModerationAppealDecisionDTO(RequestModerationAppealDecisionDTO.Decision.ACCEPT,null,"Repeated response"))).getStatusCode());
+        verify(repository,times(1)).addLedger(eq("USER"),eq(42),eq(-3),eq("APPEAL_CORRECTION"),eq(78L),eq(82L),any(UUID.class),eq(900),eq("SUPER_ADMIN"),eq("Accept response"));
         verify(repository).saveRestriction("USER",42,null,null,false);
         verify(repository).finishAppeal(82,"ACCEPTED",3,900,"SUPER_ADMIN","Accept response");
+    }
+
+    @Test void rejectedAppealRecordsDecisionWithoutCompensatingLedgerEntry(){
+        when(admin.requirePermission(AdminPermission.APPEAL_RESOLVE)).thenReturn(superAdmin);
+        var appeal=new ModerationPointsRepository.AppealEvidence(83,79,42,null,42,"PENDING",0,"Appeal",901);
+        when(repository.appealTarget(83)).thenReturn(appeal);when(repository.appealForUpdate(83)).thenReturn(appeal);
+        when(repository.decisionUnreversedPoints(79)).thenReturn(2L);when(repository.score("USER",42)).thenReturn(2L);
+
+        service.decideAppeal(83,new RequestModerationAppealDecisionDTO(RequestModerationAppealDecisionDTO.Decision.REJECT,0,"Insufficient grounds"));
+
+        verify(repository,never()).addLedger(anyString(),anyInt(),anyInt(),anyString(),any(),any(),any(),anyInt(),anyString(),anyString());
+        verify(repository).finishAppeal(83,"REJECTED",0,900,"SUPER_ADMIN","Insufficient grounds");
     }
 
     @Test void partialAppealAddsOneCompensatingEntryWithinRemainingDecisionAndSubjectBalance(){

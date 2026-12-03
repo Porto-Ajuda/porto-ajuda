@@ -36,6 +36,29 @@ public interface CandidaturasVoluntariadoRepository
     @EntityGraph(attributePaths = {"vaga", "vaga.post", "vaga.post.osc"})
     Page<CandidaturasVoluntariado> findAllByUsuario_IdOrderByDataCandidaturaDesc(Integer usuarioId, Pageable pageable);
 
+    @EntityGraph(attributePaths = {"vaga", "vaga.post", "vaga.post.osc"})
+    @Query(value = """
+            SELECT c FROM CandidaturasVoluntariado c
+             WHERE c.usuario.id = :usuarioId
+               AND (:ano IS NULL OR YEAR(c.dataCandidatura) = :ano)
+               AND (:mes IS NULL OR MONTH(c.dataCandidatura) = :mes)
+               AND (:dia IS NULL OR DAY(c.dataCandidatura) = :dia)
+             ORDER BY c.dataCandidatura DESC, c.id DESC
+            """,
+            countQuery = """
+            SELECT COUNT(c) FROM CandidaturasVoluntariado c
+             WHERE c.usuario.id = :usuarioId
+               AND (:ano IS NULL OR YEAR(c.dataCandidatura) = :ano)
+               AND (:mes IS NULL OR MONTH(c.dataCandidatura) = :mes)
+               AND (:dia IS NULL OR DAY(c.dataCandidatura) = :dia)
+            """)
+    Page<CandidaturasVoluntariado> buscarHistoricoDoUsuario(
+            @Param("usuarioId") Integer usuarioId,
+            @Param("ano") Integer ano,
+            @Param("mes") Integer mes,
+            @Param("dia") Integer dia,
+            Pageable pageable);
+
     @EntityGraph(attributePaths = {"vaga", "vaga.post", "usuario"})
     @Query(value = """
             SELECT c FROM CandidaturasVoluntariado c

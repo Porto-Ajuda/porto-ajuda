@@ -20,6 +20,8 @@ public class AutenticacaoAbusoUsuarioService {
     static final int RESEND_WINDOW_IP = 10;
     static final int RESEND_WINDOW_ACCOUNT = 3;
     static final int REACTIVATION_WINDOW_ACCOUNT = 10;
+    static final Duration DELETE_CONFIRMATION_WINDOW = Duration.ofMinutes(15);
+    static final int DELETE_CONFIRMATION_FAILURES = 5;
     static final Duration REPORT_WINDOW = Duration.ofHours(1);
     static final int REPORT_ACCOUNT_ATTEMPTS = 5;
     static final int REPORT_IP_ATTEMPTS = 30;
@@ -97,6 +99,29 @@ public class AutenticacaoAbusoUsuarioService {
     public boolean permitirReativacaoConta(String emailNormalizado) {
         return reservar("START_ACCOUNT", "user-reactivation-account", emailNormalizado,
                 Instant.now(), REGISTRATION_WINDOW, REACTIVATION_WINDOW_ACCOUNT);
+    }
+
+    @Transactional(readOnly = true)
+    public boolean permitirConfirmacaoExclusao(Integer usuarioId) {
+        return usuarioId != null && !controls.isLocked("ACCOUNT_FAILURE",
+                subject("user-delete-confirmation", String.valueOf(usuarioId)), Instant.now());
+    }
+
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void registrarFalhaConfirmacaoExclusao(Integer usuarioId) {
+        if (usuarioId == null) return;
+        Instant now = Instant.now();
+        controls.increment("ACCOUNT_FAILURE", subject("user-delete-confirmation", String.valueOf(usuarioId)),
+                now, DELETE_CONFIRMATION_WINDOW, DELETE_CONFIRMATION_FAILURES,
+                DELETE_CONFIRMATION_WINDOW, true);
+    }
+
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void limparFalhasConfirmacaoExclusao(Integer usuarioId) {
+        if (usuarioId != null) {
+            controls.reset("ACCOUNT_FAILURE", subject("user-delete-confirmation", String.valueOf(usuarioId)),
+                    Instant.now());
+        }
     }
 
     /** Limites antiflood sem bloquear a conta: cinco denúncias/hora por usuário e trinta/IP. */

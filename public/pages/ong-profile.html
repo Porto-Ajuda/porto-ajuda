@@ -10,6 +10,7 @@
   <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
 
   <link rel="stylesheet" href="../styles/ong-profile.css" />
+  <link rel="stylesheet" href="../styles/navigation-preferences.css">
   <link rel="stylesheet" href="../styles/ajuste-imagem.css">
   <link rel="stylesheet" href="../styles/denunciar-conteudo.css">
   <link rel="stylesheet" href="../styles/geral.css">
@@ -90,6 +91,7 @@
             <h2>Onde atua</h2>
             <p id="localizacao-texto"></p>
             <p id="abrangencia-texto" hidden></p>
+            <div id="navegar-para-ong"></div>
           </section>
 
           <section class="bloco-perfil" id="endereco-institucional">
@@ -336,7 +338,7 @@
                 <h3 id="titulo-logo-osc">Logotipo da ONG</h3>
                 <p>Escolha uma imagem quadrada. O novo arquivo será salvo antes de substituir o logotipo atual.</p>
                 <label for="input-logo-osc" class="btn btn-secundario">Ajustar e enviar novo logotipo</label>
-                <input id="input-logo-osc" type="file" accept="image/jpeg,image/png,image/webp" data-image-adjustment data-aspect-ratio="1" data-image-feedback="estado-logo-osc" data-image-title="Ajustar logotipo da ONG" hidden>
+                <input id="input-logo-osc" type="file" accept="image/jpeg,image/png,image/webp" data-image-adjustment data-image-fit="contain" data-aspect-ratio="1" data-image-feedback="estado-logo-osc" data-image-title="Ajustar logotipo da ONG" hidden>
                 <button id="remover-logo-osc" class="btn btn-secundario" type="button" hidden>Remover logotipo</button>
                 <p id="estado-logo-osc" role="status" aria-live="polite"></p>
               </section>

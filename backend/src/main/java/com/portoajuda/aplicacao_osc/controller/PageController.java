@@ -42,11 +42,6 @@ public class PageController {
         return "forward:/pages/iniciativas.html";
     }
 
-    @GetMapping("/contribuicao")
-    public String contribuicao() {
-        return "forward:/pages/contribuicao.html";
-    }
-
     @GetMapping("/doacao-ong")
     public String doacaoOng(@RequestParam(required=false) String campanha,
             @RequestParam(required=false) String id,@RequestParam(required=false) String campaign) {

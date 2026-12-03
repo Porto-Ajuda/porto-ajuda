@@ -68,9 +68,12 @@ class OscDashboardServiceTest {
                 assertTrue(sql.contains("content_moderation_blocks"));
                 return Map.of("open", 1L, "full", 1L, "completed", 0L, "canceled", 0L, "totalCapacity", 4L, "occupiedSlots", 3L, "availableSlots", 1L);
             }
-            if (sql.contains("completedHours")) {
+            if (sql.contains("completedMinutes")) {
                 assertTrue(sql.contains("sum(c.horas_realizadas)"), "dashboard hours must use individual recorded completion hours");
-                return Map.of("pending", 2L, "accepted", 3L, "rejected", 1L, "canceled", 0L, "completed", 2L, "completedHours", new java.math.BigDecimal("6.75"), "canceledByNgo", 0L);
+                assertTrue(sql.contains("round(c.horas_realizadas * 60)"), "dashboard duration must aggregate rounded participant minutes");
+                return Map.of("pending", 2L, "accepted", 3L, "rejected", 1L, "canceled", 0L, "completed", 2L,
+                        "completedHours", new java.math.BigDecimal("6.75"), "completedMinutes", new java.math.BigDecimal("405"),
+                        "canceledByNgo", 0L);
             }
             if (sql.contains("pendingApplications")) return Map.of("pendingApplications", 2L);
             return Map.of("pending", 2L, "accepted", 3L, "rejected", 1L, "canceled", 0L, "completed", 0L, "canceledByNgo", 0L);
@@ -87,6 +90,7 @@ class OscDashboardServiceTest {
         assertEquals(1L, ((Map<?,?>) data.get("opportunities")).get("availableSlots"));
         assertEquals(12500L, ((Map<?,?>) data.get("campaigns")).get("confirmedNetRaisedCents"));
         assertEquals(new java.math.BigDecimal("6.75"), ((Map<?,?>) data.get("applications")).get("completedHours"));
+        assertEquals(new java.math.BigDecimal("405"), ((Map<?,?>) data.get("applications")).get("completedMinutes"));
         assertEquals(2L, ((Map<?,?>) data.get("pendingActions")).get("pendingApplications"));
         assertFalse((Boolean) ((Map<?,?>) data.get("stripeBalance")).get("available"));
         assertEquals("Indisponível", ((Map<?,?>) data.get("stripeBalance")).get("label"));

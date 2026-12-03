@@ -6,6 +6,7 @@ import com.portoajuda.aplicacao_osc.admin.AdminPermission;
 import com.portoajuda.aplicacao_osc.admin.AdminAuthorizationService;
 import com.portoajuda.aplicacao_osc.entity.Usuario;
 import com.portoajuda.aplicacao_osc.service.GeminiRequestBudget;
+import com.portoajuda.aplicacao_osc.service.VolunteerDuration;
 import java.time.Duration;
 import java.time.Clock;
 import java.time.Instant;
@@ -601,7 +602,8 @@ public class SupportAssistantService {
                 default -> "status atualizado";
             };
             String completion = item.status() == com.portoajuda.aplicacao_osc.enums.StatusCandidatura.CONCLUIDA
-                    ? "; conclus\u00e3o " + item.dataConclusao() + "; horas registradas " + item.horasRealizadas()
+                    ? "; conclus\u00e3o " + item.dataConclusao() + "; horas registradas "
+                    + (item.horasRealizadas() == null ? "indispon\u00edveis" : VolunteerDuration.format(item.horasRealizadas()))
                     + (item.certificadoDisponivel() ? "; certificado dispon\u00edvel no seu hist\u00f3rico" : "") : "";
             return item.tituloOportunidade() + " (" + item.nomeOsc() + "): " + status + completion;
         }).reduce((first, next) -> first + ". " + next).orElse("");
@@ -639,13 +641,15 @@ public class SupportAssistantService {
             java.util.Map<?,?> pending = map(data.get("pendingActions"));
             java.util.Map<?,?> campaigns = map(data.get("campaigns"));
             String ngoName = scope.get("ngoName") == null ? "sua ONG" : scope.get("ngoName").toString();
-            Object hours = applications.get("completedHours");
+            Object minutes = applications.get("completedMinutes");
+            String completedDuration = minutes instanceof Number value
+                    ? VolunteerDuration.formatMinutes(value.longValue()) : "00:00";
             String confirmedRaised = Boolean.TRUE.equals(campaigns.get("available"))
                     ? money(number(campaigns.get("confirmedNetRaisedCents"))) : "Indispon\u00edvel";
             String summary = "Estado atual de " + ngoName + ": " + number(applications.get("pending"))
                     + " candidaturas pendentes, " + number(applications.get("accepted")) + " aprovadas e "
                     + number(applications.get("completed")) + " participantes conclu\u00eddos com "
-                    + (hours == null ? "0" : hours.toString()) + " horas registradas. "
+                    + completedDuration + " (HH:mm) de horas registradas. "
                     + number(opportunities.get("availableSlots")) + " vagas eleg\u00edveis dispon\u00edveis; "
                     + number(opportunities.get("occupiedSlots")) + " ocupadas. "
                     + number(pending.get("pendingApplications")) + " a\u00e7\u00f5es de candidatura aguardam an\u00e1lise. "

@@ -43,7 +43,6 @@ if (!document.getElementById("support-assistant-launcher")) {
           <a id="support-my-account" href="/perfil" hidden>Minha conta</a>
         </div>
         <button type="button" id="support-voice-mode" aria-label="Ativar assistência por voz" aria-pressed="false">
-          <img src="../assets/voz-icon.png" alt="" hidden>
           <svg class="support-voice-mode__fallback microfone" xmlns="http://www.w3.org/2000/svg" width="56" height="56" viewBox="0 0 32 32" fill="none" aria-hidden="true"><g stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="7.5" cy="15.5" r="4.2"/><path d="M1 29.5v-.7a6.5 6.5 0 0 1 13 0v.7H1Z"/><path d="M17.8 11a6.5 6.5 0 0 1 0 9"/><path d="M22 7.8a11 11 0 0 1 0 15.4"/><path d="M26.8 2.5a18 18 0 0 1 0 26"/></g></svg>
         </button>
         <section class="support-secure-forms" id="support-secure-forms" aria-label="Formulários protegidos do Porto Ajuda" hidden>

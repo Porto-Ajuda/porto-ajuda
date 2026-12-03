@@ -432,3 +432,10 @@ test("falha de envio devolve o texto ao campo", async () => {
   assert.equal(compose.value,"Texto que não pode ser perdido");
   assert.match(textContent(document.getElementById("support-feedback")),/Falha simulada/);
 });
+
+test("ícone de voz do assistente usa o SVG local sem requisitar PNG ausente", async () => {
+  const source = await readFile(resolve(__dirname, "../../public/components/support-assistant.js"), "utf8");
+
+  assert.doesNotMatch(source, /voz-icon\.png/);
+  assert.match(source, /support-voice-mode__fallback microfone/);
+});

@@ -1,5 +1,6 @@
 const REQUISITOS_SENHA = [
-    { chave: "tamanho", atende: senha => senha.length >= 8, mensagem: "A senha precisa ter pelo menos 8 caracteres." },
+    { chave: "tamanho", atende: senha => Array.from(senha).length >= 8, mensagem: "A senha precisa ter pelo menos 8 caracteres." },
+    { chave: "maximo", atende: senha => Array.from(senha).length <= 128, mensagem: "A senha precisa ter no máximo 128 caracteres." },
     { chave: "maiuscula", atende: senha => /[A-Z]/.test(senha), mensagem: "A senha precisa conter uma letra maiúscula." },
     { chave: "minuscula", atende: senha => /[a-z]/.test(senha), mensagem: "A senha precisa conter uma letra minúscula." },
     { chave: "numero", atende: senha => /[0-9]/.test(senha), mensagem: "A senha precisa conter um número." },

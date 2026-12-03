@@ -93,4 +93,19 @@ class AutenticacaoAbusoUsuarioServiceTest {
         assertFalse(service.verificarSenhaMesmoParaContaInexistente(null, "synthetic-password"));
         verify(passwordEncoder).matches("synthetic-password", "synthetic-dummy-hash");
     }
+
+    @Test
+    void deletionConfirmationRateLimitsFailedPasswordsByAccountForFifteenMinutes() {
+        when(controls.isLocked(eq("ACCOUNT_FAILURE"), eq("user-delete-confirmation:42"), any()))
+                .thenReturn(false, true);
+        assertTrue(service.permitirConfirmacaoExclusao(42));
+        assertFalse(service.permitirConfirmacaoExclusao(42));
+
+        service.registrarFalhaConfirmacaoExclusao(42);
+        verify(controls).increment(eq("ACCOUNT_FAILURE"), eq("user-delete-confirmation:42"), any(),
+                eq(Duration.ofMinutes(15)), eq(AutenticacaoAbusoUsuarioService.DELETE_CONFIRMATION_FAILURES),
+                eq(Duration.ofMinutes(15)), eq(true));
+        service.limparFalhasConfirmacaoExclusao(42);
+        verify(controls).reset(eq("ACCOUNT_FAILURE"), eq("user-delete-confirmation:42"), any(Instant.class));
+    }
 }

@@ -140,15 +140,101 @@ test("candidate management opens a filtered accessible modal in-place and refres
     assert.match(css, /\.candidatos-modal-resumo/);
 });
 
+test("candidate dialog close listener targets the generated button and can be reopened", async () => {
+    const manager = await ler("public/components/candidaturas-ong.js");
+    const template = manager.match(/dialog\.innerHTML = `([\s\S]*?)`;/)?.[1] || "";
+    const closeSelector = manager.match(/dialog\.querySelector\("(\[data-[^"]+\])"\)\.addEventListener\("click", \(\) => dialog\.close\(\)\)/)?.[1];
+
+    assert.match(template, /data-candidatos-fechar/);
+    assert.equal(closeSelector, "[data-candidatos-fechar]");
+    assert.match(manager, /if \(!dialog\) \{[\s\S]*dialog\.addEventListener\("click"/);
+    assert.match(manager, /dialog\.removeEventListener\("close", handler\)/);
+});
+
+test("completion request serializes the declared participant list using the API field", async () => {
+    const profile = await ler("public/components/ong-profile.js");
+
+    assert.match(profile, /const participants = rows\.map\(/);
+    assert.match(profile, /JSON\.stringify\(\{\s*dataInicioReal: start,\s*dataFimReal: end,\s*participantes: participants\s*\}\)/);
+    assert.match(profile, /durationMinutesToHours\(minutes\)/);
+    assert.match(profile, /input\.setCustomValidity\(durationValidationMessage\(input\.value\)\)/);
+    assert.match(profile, /save\.disabled = true; cancel\.disabled = true/);
+    assert.match(profile, /catch \{\s*uploadFailures\.push/);
+    assert.match(profile, /hours\.type = "text"/);
+    assert.doesNotMatch(profile, /hours\.type = "number"/);
+});
+
+test("HH:mm durations parse, round-trip through the decimal API contract, and reject invalid input", async () => {
+    const source = await ler("public/components/volunteer-duration.js");
+    const duration = await import(`data:text/javascript;base64,${Buffer.from(source).toString("base64")}`);
+    const cases = [
+        ["00:01", 1], ["00:30", 30], ["00:59", 59], ["01:00", 60],
+        ["06:01", 361], ["12:30", 750], ["23:59", 1439], ["24:00", 1440],
+        ["25:45", 1545], ["36:00", 2160], ["36:45", 2205]
+    ];
+    for (const [value, minutes] of cases) {
+        assert.equal(duration.parseDurationMinutes(value), minutes, value);
+        const apiHours = duration.durationMinutesToHours(minutes);
+        assert.equal(duration.durationHoursToMinutes(apiHours), minutes, value);
+        assert.equal(duration.formatDurationHours(apiHours), value, value);
+    }
+    for (const value of ["", "06:60", "-01:00", "6:01", "6,01", "6.01", "ab:cd", "1000000:00"]) {
+        assert.equal(duration.parseDurationMinutes(value), null, value);
+    }
+    assert.equal(duration.parseDurationMinutes("00:00"), 0);
+    assert.equal(duration.parseDurationMinutes("999999:59"), 59_999_999);
+    assert.equal(duration.formatDurationMinutes(60_000_000), "1000000:00");
+    assert.equal(duration.durationHoursToMinutes(""), null);
+    assert.equal(duration.durationValidationMessage("00:00"), "Informe pelo menos um minuto trabalhado.");
+    assert.equal(duration.durationValidationMessage(""), "Informe as horas realizadas no formato HH:mm.");
+});
+
+test("completion form validates on submit and aggregate decimal durations display as HH:mm", async () => {
+    const profile = await ler("public/components/ong-profile.js");
+    const history = await ler("public/components/perfil-historico-logic.js");
+    const dashboard = await ler("public/components/ong-dashboard.js");
+    const durationSource = await ler("public/components/volunteer-duration.js");
+    const duration = await import(`data:text/javascript;base64,${Buffer.from(durationSource).toString("base64")}`);
+    assert.match(profile, /form\.reportValidity\(\)/);
+    assert.match(history, /formatDurationHours\(item\.horasRealizadas\)/);
+    assert.match(dashboard, /formatDurationMinutes\(Number\(applications\.completedMinutes\)\)/);
+    assert.equal(duration.durationMinutesToHours(5), 0.08);
+    assert.equal(duration.formatDurationHours("0.08"), "00:05");
+});
+
 test("completed candidates receive their persisted hours and private certificate link in their own history", async () => {
     const source = await ler("public/components/minhas-candidaturas.js");
     assert.match(source, /CONCLUIDA: "Concluída"/);
     assert.match(source, /Horas efetivamente realizadas/);
-    assert.match(source, /usuario\/candidaturas\/\$\{encodeURIComponent\(item\.id\)\}\/certificado/);
+    assert.match(source, /formatDurationHours\(item\.horasRealizadas\)/);
+    assert.match(source, /item\.status === "CONCLUIDA" && item\.certificadoDisponivel/);
+    assert.match(source, /baixarCertificado\(item\.id\)/);
 });
 
 test("applicant cancellation refreshes stale state after a 404 or 409 conflict", async () => {
     const source = await ler("public/components/minhas-candidaturas.js");
     assert.match(source, /response\.status === 404 \|\| response\.status === 409\) await carregar\(pagina\)/);
     assert.match(source, /A candidatura ou participa/);
+});
+
+test("my applications certificate offers download without navigation and preview in new tab", async () => {
+    const source = await ler("public/components/minhas-candidaturas.js");
+    assert.match(source, /Baixar certificado/);
+    assert.match(source, /Visualizar certificado/);
+    assert.match(await ler("public/components/certificado-pdf.js"), /\?download=true/);
+    assert.match(source, /window\.open\(caminhoVisualizacaoCertificado\(item\.id\), "_blank", "noopener,noreferrer"\)/);
+    assert.match(await ler("public/components/certificado-pdf.js"), /anchor\.download = nomeArquivo/);
+    assert.doesNotMatch(source, /certificado.*href.*certificado/);
+});
+
+test("my applications certificate download button uses primary style with download icon", async () => {
+    const source = await ler("public/components/minhas-candidaturas.js");
+    assert.match(source, /certificado-botao-baixar/);
+    assert.match(source, /fa-download/);
+});
+
+test("my applications certificate preview button uses secondary style with eye icon", async () => {
+    const source = await ler("public/components/minhas-candidaturas.js");
+    assert.match(source, /certificado-botao-visualizar/);
+    assert.match(source, /fa-eye/);
 });

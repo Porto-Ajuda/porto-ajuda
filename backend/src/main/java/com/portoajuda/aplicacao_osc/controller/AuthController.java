@@ -3,6 +3,8 @@ package com.portoajuda.aplicacao_osc.controller;
 import com.portoajuda.aplicacao_osc.dto.request.RequestLoginDTO;
 import com.portoajuda.aplicacao_osc.dto.request.RequestCancelarExclusaoDTO;
 import com.portoajuda.aplicacao_osc.dto.request.RequestUsuarioDTO;
+import com.portoajuda.aplicacao_osc.dto.request.RequestCadastroUsuarioDTO;
+import com.portoajuda.aplicacao_osc.dto.request.RequestConfirmarExclusaoDTO;
 import com.portoajuda.aplicacao_osc.dto.response.ResponseUsuarioDTO;
 import com.portoajuda.aplicacao_osc.entity.SessaoUsuario;
 import com.portoajuda.aplicacao_osc.entity.Usuario;
@@ -65,7 +67,7 @@ public class AuthController {
 
         @PostMapping(value = "/register", consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
         public ResponseEntity<Void> register(
-                        @Valid @RequestBody RequestUsuarioDTO usuarioDTO,
+                        @Valid @RequestBody RequestCadastroUsuarioDTO usuarioDTO,
                         HttpServletRequest request) {
 
                 usuarioService.signup(usuarioDTO, clientIpResolver.resolve(request));
@@ -114,7 +116,15 @@ public class AuthController {
 
                 String refreshToken = obterCookie(request, REFRESH_COOKIE);
 
-                Optional<SessaoCriada> resultado = sessaoUsuarioService.renovarSessao(refreshToken);
+                Optional<SessaoCriada> resultado;
+                try {
+                        resultado = sessaoUsuarioService.renovarSessao(refreshToken);
+                } catch (SessaoUsuarioService.RefreshConcorrenteException emAndamento) {
+                        // Do not clear cookies: another tab may already have rotated them.
+                        return ResponseEntity.status(HttpStatus.CONFLICT)
+                                        .cacheControl(CacheControl.noStore())
+                                        .body(new RefreshErro("REFRESH_CONCORRENTE"));
+                }
 
                 if (resultado.isEmpty()) {
                         return limparCookies(HttpStatus.UNAUTHORIZED)
@@ -186,11 +196,17 @@ public class AuthController {
         @PreAuthorize("hasRole('USUARIO')")
         @DeleteMapping(value = "/delete", produces = MediaType.APPLICATION_JSON_VALUE)
         public ResponseEntity<?> delete(
-                        @AuthenticationPrincipal Usuario usuario) {
+                        @AuthenticationPrincipal Usuario usuario,
+                        @Valid @RequestBody RequestConfirmarExclusaoDTO confirmacao) {
 
                 java.time.LocalDateTime exclusaoAgendada;
                 try {
-                        exclusaoAgendada = usuarioService.solicitarExclusao(usuario.getId());
+                        exclusaoAgendada = usuarioService.solicitarExclusao(
+                                        usuario.getId(), confirmacao.senha());
+                } catch (org.springframework.security.authentication.BadCredentialsException e) {
+                        return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                                        .cacheControl(CacheControl.noStore())
+                                        .body(java.util.Map.of("mensagem", "Não foi possível confirmar sua identidade."));
                 } catch (IllegalStateException e) {
                         return ResponseEntity.status(HttpStatus.CONFLICT)
                                         .cacheControl(CacheControl.noStore())

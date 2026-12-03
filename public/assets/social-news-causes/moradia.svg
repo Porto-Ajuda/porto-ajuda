@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="200" viewBox="0 0 320 200" fill="none" color="#EFBB48" aria-hidden="true" focusable="false">
+  <!-- Lucide icon: house. Copyright (c) 2026 Lucide Icons and Contributors; ISC License. See LICENSE-LUCIDE.txt. -->
+  <rect x="0" y="0" width="320" height="200" fill="#281447"/>
+  <circle cx="160" cy="100" r="44" fill="none" stroke="#EFBB48" stroke-width="2.5"/>
+  <g transform="translate(136 76) scale(2)" fill="none" stroke="#EFBB48" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+<path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8" />
+  <path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+  </g>
+</svg>

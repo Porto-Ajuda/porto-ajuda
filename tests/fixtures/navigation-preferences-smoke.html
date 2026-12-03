@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Fixture isolada de navegação</title>
+  <link rel="stylesheet" href="../../public/styles/navigation-preferences.css">
+  <style>body{margin:24px;background:#281447;color:#fff;font:16px system-ui}button{font:inherit}</style>
+  <script type="module">
+    import { openNavigation } from "../../public/components/navigation-preferences.js";
+    document.querySelector("#open").addEventListener("click", event => void openNavigation({
+      name: "Destino de teste",
+      latitude: -23.96,
+      longitude: -46.33,
+      address: "Santos, SP"
+    }, event.currentTarget));
+  </script>
+</head>
+<body>
+  <main><h1>Teste isolado</h1><p>Este destino é sintético e só existe nesta fixture de interface.</p>
+    <button id="open" class="pa-navigation-trigger" type="button">Como deseja chegar?</button>
+  </main>
+</body>
+</html>

@@ -375,22 +375,24 @@ class PasswordRecoverySupabaseIntegrationTest {
     }
 
     private java.util.Map<String, Object> registrationBody(String email, String cpf) {
-        return java.util.Map.of(
-                "cpf", cpf,
-                "cep", "01001000",
-                "nome", "Conta Sintetica QA",
-                "nomeSocial", "",
-                "dataNascimento", "1990-01-01",
-                "email", email,
-                "genero", "PREFIRO_NAO_INFORMAR",
-                "telefone", "11912345678",
-                "senha", "SyntheticPassw0rd!");
+        return java.util.Map.ofEntries(
+                java.util.Map.entry("cpf", cpf),
+                java.util.Map.entry("cep", "01001000"),
+                java.util.Map.entry("nome", "Conta Sintetica QA"),
+                java.util.Map.entry("nomeSocial", ""),
+                java.util.Map.entry("dataNascimento", "1990-01-01"),
+                java.util.Map.entry("email", email),
+                java.util.Map.entry("genero", "PREFIRO_NAO_INFORMAR"),
+                java.util.Map.entry("telefone", "11912345678"),
+                java.util.Map.entry("senha", "SyntheticPassw0rd!"),
+                java.util.Map.entry("termosUsoAceitos", true),
+                java.util.Map.entry("politicaPrivacidadeCiente", true));
     }
 
     @Test
     void deletionRequestCanBeReactivatedWithinExistingSixMonthWindow() throws Exception {
         var oldSession = userSessionService.criarSessao(fixture, true).sessao();
-        userService.solicitarExclusao(fixture.getId());
+        userService.solicitarExclusao(fixture.getId(), OLD_PASSWORD);
         Usuario inactive = users.findById(fixture.getId()).orElseThrow();
         assertFalse(inactive.isEnabled());
         assertEquals(UsuarioService.calcularDataExclusao(inactive.getDataSolicitacaoExclusao()),

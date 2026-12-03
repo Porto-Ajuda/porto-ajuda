@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="200" viewBox="0 0 320 200" fill="none" color="#EFBB48" aria-hidden="true" focusable="false">
+  <!-- Lucide icon: utensils. Copyright (c) 2026 Lucide Icons and Contributors; ISC License. See LICENSE-LUCIDE.txt. -->
+  <rect x="0" y="0" width="320" height="200" fill="#281447"/>
+  <circle cx="160" cy="100" r="44" fill="none" stroke="#EFBB48" stroke-width="2.5"/>
+  <g transform="translate(136 76) scale(2)" fill="none" stroke="#EFBB48" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+<path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2" />
+  <path d="M7 2v20" />
+  <path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7" />
+  </g>
+</svg>

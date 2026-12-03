@@ -75,4 +75,23 @@ class AdminPermissionCatalogTest {
             assertFalse(AdminPermissionCatalog.grants(AdminProfile.AUDITOR, permission), permission.name());
         }
     }
+
+    @Test
+    void noticiasSociaisRespeitaLeituraModeracaoEAtualizacaoComoPermissoesSeparadas() {
+        assertTrue(AdminPermissionCatalog.grants(AdminProfile.AUDITOR, AdminPermission.SOCIAL_NEWS_READ));
+        assertFalse(AdminPermissionCatalog.grants(AdminProfile.AUDITOR, AdminPermission.SOCIAL_NEWS_MODERATE));
+        assertFalse(AdminPermissionCatalog.grants(AdminProfile.AUDITOR, AdminPermission.SOCIAL_NEWS_CURATE));
+        assertFalse(AdminPermissionCatalog.grants(AdminProfile.AUDITOR, AdminPermission.SOCIAL_NEWS_REFRESH));
+
+        assertTrue(AdminPermissionCatalog.grants(AdminProfile.MODERATOR, AdminPermission.SOCIAL_NEWS_READ));
+        assertTrue(AdminPermissionCatalog.grants(AdminProfile.MODERATOR, AdminPermission.SOCIAL_NEWS_MODERATE));
+        assertTrue(AdminPermissionCatalog.grants(AdminProfile.MODERATOR, AdminPermission.SOCIAL_NEWS_CURATE));
+        assertFalse(AdminPermissionCatalog.grants(AdminProfile.MODERATOR, AdminPermission.SOCIAL_NEWS_REFRESH));
+
+        assertTrue(AdminPermissionCatalog.grants(AdminProfile.PLATFORM_ADMIN, AdminPermission.SOCIAL_NEWS_READ));
+        assertTrue(AdminPermissionCatalog.grants(AdminProfile.PLATFORM_ADMIN, AdminPermission.SOCIAL_NEWS_MODERATE));
+        assertTrue(AdminPermissionCatalog.grants(AdminProfile.PLATFORM_ADMIN, AdminPermission.SOCIAL_NEWS_CURATE));
+        assertTrue(AdminPermissionCatalog.grants(AdminProfile.PLATFORM_ADMIN, AdminPermission.SOCIAL_NEWS_REFRESH));
+        assertTrue(AdminPermissionCatalog.grants(AdminProfile.SUPER_ADMIN, AdminPermission.SOCIAL_NEWS_REFRESH));
+    }
 }

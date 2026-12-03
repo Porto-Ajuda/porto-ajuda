@@ -149,14 +149,21 @@ class PageAccessSecurityTest {
         String registration = """
                 {"cpf":"01234567890","cep":"01000000","nome":"Conta Sintética",
                  "dataNascimento":"1990-01-01","email":"novo@example.invalid",
-                 "genero":"FEMININO","senha":"SenhaValida1!"}
+                 "genero":"FEMININO","senha":"SenhaValida1!",
+                 "termosUsoAceitos":true,"politicaPrivacidadeCiente":true}
                 """;
         mockMvc.perform(post("/usuario/register").contentType("application/json").content(registration))
                 .andExpect(status().isForbidden());
+        String withoutAcceptance = registration.replaceAll(
+                ",\\s*\"termosUsoAceitos\":true,\\s*\"politicaPrivacidadeCiente\":true", "");
+        mockMvc.perform(post("/usuario/register").with(csrf())
+                        .contentType("application/json").content(withoutAcceptance))
+                .andExpect(status().isBadRequest());
+        verify(usuarioService, org.mockito.Mockito.never()).signup(any(), eq(TEST_IP));
         mockMvc.perform(post("/usuario/register").with(csrf())
                         .contentType("application/json").content(registration))
                 .andExpect(status().isCreated());
-        verify(usuarioService).signup(any(com.portoajuda.aplicacao_osc.dto.request.RequestUsuarioDTO.class),
+        verify(usuarioService).signup(any(com.portoajuda.aplicacao_osc.dto.request.RequestCadastroUsuarioDTO.class),
                 eq(TEST_IP));
 
         when(usuarioService.login(any(com.portoajuda.aplicacao_osc.dto.request.RequestLoginDTO.class), eq(TEST_IP)))

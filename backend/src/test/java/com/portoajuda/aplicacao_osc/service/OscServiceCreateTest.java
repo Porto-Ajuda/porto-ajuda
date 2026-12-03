@@ -21,6 +21,9 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
@@ -193,6 +196,88 @@ class OscServiceCreateTest {
                                 validacaoCnpjOscService,
                                 geocodingService,
                                 persistenciaService);
+        }
+
+        @Test
+        void conflitoDeCnpjDetectadoAposFalhaConcorrenteRetorna409() {
+                when(oscRepository.existsByCnpj(any())).thenReturn(false, true);
+                when(validacaoCnpjOscService.validar(CNPJ)).thenReturn(
+                                new ConsultaCnpjDTO(CNPJ, "Instituto Exemplo", null, "2010-01-01",
+                                                "Ativa", "Associação privada", true, null));
+                when(geocodingService.buscarCoordenadas(anyString(), anyString(), anyString(),
+                                anyString(), anyString(), anyString()))
+                                .thenReturn(new Coordenadas(-23.55, -46.63));
+                when(persistenciaService.salvar(any(), anyInt(), any(), any(), any()))
+                                .thenThrow(new DataIntegrityViolationException("duplicate key"));
+
+                ResponseStatusException erro = assertThrows(ResponseStatusException.class,
+                                () -> service.create(dados(), usuario, null));
+
+                assertEquals(409, erro.getStatusCode().value());
+        }
+
+        @Test
+        void falhaDaConstraintDeTaxonomiaRetornaServicoIndisponivelERegistraFalhaSemDetalhes() {
+                prepararCadastroValido();
+                org.hibernate.exception.ConstraintViolationException constraint =
+                                new org.hibernate.exception.ConstraintViolationException(
+                                                "check violation", new java.sql.SQLException("synthetic", "23514"),
+                                                "osc_causas_causa_check");
+                when(persistenciaService.salvar(any(), anyInt(), any(), any(), any()))
+                                .thenThrow(new DataIntegrityViolationException("synthetic db failure", constraint));
+
+                ResponseStatusException erro = assertThrows(ResponseStatusException.class,
+                                () -> service.create(dados(), usuario, null));
+
+                assertEquals(503, erro.getStatusCode().value());
+                assertEquals("O banco ainda não está sincronizado com a taxonomia de causas. Tente novamente mais tarde.",
+                                erro.getReason());
+        }
+
+        @Test
+        void falhaDeCommitLimpaLogoApenasQuandoNaoHaReferenciaPersistida() {
+                prepararCadastroValido();
+                MultipartFile logo = new MockMultipartFile("logo", "logo.png", "image/png", new byte[] {1, 2, 3});
+                SupabaseStorageService.ArquivoEnviado upload =
+                                new SupabaseStorageService.ArquivoEnviado("https://storage/logo.png", "logos/logo.png");
+                when(supabaseStorageService.enviarLogoOsc(eq(25), any(byte[].class), eq("image/png")))
+                                .thenReturn(upload);
+                when(persistenciaService.salvar(any(), anyInt(), any(), eq(upload.url()), any()))
+                                .thenThrow(new org.springframework.transaction.TransactionSystemException("synthetic commit failure"));
+                when(oscRepository.existsByLogo(upload.url())).thenReturn(false);
+
+                ResponseStatusException erro = assertThrows(ResponseStatusException.class,
+                                () -> service.create(dados(), usuario, logo));
+
+                assertEquals(500, erro.getStatusCode().value());
+                verify(supabaseStorageService).removerLogoOsc("logos/logo.png");
+        }
+
+        @Test
+        void falhaAmbiguaDeCommitMantemLogoSeBancoJaAReferenciar() {
+                prepararCadastroValido();
+                MultipartFile logo = new MockMultipartFile("logo", "logo.png", "image/png", new byte[] {1, 2, 3});
+                SupabaseStorageService.ArquivoEnviado upload =
+                                new SupabaseStorageService.ArquivoEnviado("https://storage/logo.png", "logos/logo.png");
+                when(supabaseStorageService.enviarLogoOsc(eq(25), any(byte[].class), eq("image/png")))
+                                .thenReturn(upload);
+                when(persistenciaService.salvar(any(), anyInt(), any(), eq(upload.url()), any()))
+                                .thenThrow(new org.springframework.transaction.TransactionSystemException("synthetic commit failure"));
+                when(oscRepository.existsByLogo(upload.url())).thenReturn(true);
+
+                assertThrows(ResponseStatusException.class, () -> service.create(dados(), usuario, logo));
+
+                verify(supabaseStorageService, never()).removerLogoOsc(anyString());
+        }
+
+        private void prepararCadastroValido() {
+                when(oscRepository.existsByCnpj(any())).thenReturn(false);
+                when(validacaoCnpjOscService.validar(CNPJ)).thenReturn(
+                                new ConsultaCnpjDTO(CNPJ, "Instituto Exemplo", null, "2010-01-01",
+                                                "Ativa", "Associação privada", true, null));
+                when(geocodingService.buscarCoordenadas(anyString(), anyString(), anyString(),
+                                anyString(), anyString(), anyString()))
+                                .thenReturn(new Coordenadas(-23.55, -46.63));
         }
 
         @Test

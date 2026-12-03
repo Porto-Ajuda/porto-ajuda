@@ -21,6 +21,7 @@ import java.util.Optional;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
+import org.springframework.security.authentication.BadCredentialsException;
 
 @ExtendWith(MockitoExtension.class)
 class UsuarioServiceExclusaoTest {
@@ -61,12 +62,13 @@ class UsuarioServiceExclusaoTest {
 
     @Test
     void primeiraSolicitacaoDesativaContaGravaPrazoERevogaSessoes() {
+        autorizarReautenticacao("senha-atual");
         Usuario usuario = mock(Usuario.class);
         when(usuarioRepository.findByIdForUpdate(42)).thenReturn(Optional.of(usuario));
         when(usuario.isEnabled()).thenReturn(true);
         when(usuario.isEmailVerificado()).thenReturn(true);
 
-        LocalDateTime prazo = usuarioService.solicitarExclusao(42);
+        LocalDateTime prazo = usuarioService.solicitarExclusao(42, "senha-atual");
 
         var solicitacaoCaptor = org.mockito.ArgumentCaptor.forClass(LocalDateTime.class);
         verify(usuario).setDataSolicitacaoExclusao(solicitacaoCaptor.capture());
@@ -81,6 +83,7 @@ class UsuarioServiceExclusaoTest {
 
     @Test
     void solicitacaoRepetidaRetornaPrazoOriginalSemProlongar() {
+        autorizarReautenticacao("senha-atual");
         Usuario usuario = mock(Usuario.class);
         LocalDateTime solicitadaEm = LocalDateTime.of(2026, 1, 31, 9, 0);
         LocalDateTime prazoOriginal = solicitadaEm.plusMonths(6);
@@ -90,7 +93,7 @@ class UsuarioServiceExclusaoTest {
         when(usuario.getDataExclusaoAgendada()).thenReturn(prazoOriginal);
         when(usuario.isEnabled()).thenReturn(false);
 
-        assertEquals(prazoOriginal, usuarioService.solicitarExclusao(42));
+        assertEquals(prazoOriginal, usuarioService.solicitarExclusao(42, "senha-atual"));
         verify(usuario, never()).setDataSolicitacaoExclusao(any());
         verify(usuario, never()).setDataExclusaoAgendada(any());
         verifyNoInteractions(sessaoUsuarioService);
@@ -98,6 +101,7 @@ class UsuarioServiceExclusaoTest {
 
     @Test
     void solicitacaoRepetidaComDatasInconsistentesNaoOcultaEstadoInvalido() {
+        autorizarReautenticacao("senha-atual");
         Usuario usuario = mock(Usuario.class);
         LocalDateTime solicitadaEm = LocalDateTime.of(2026, 1, 31, 9, 0);
 
@@ -107,19 +111,42 @@ class UsuarioServiceExclusaoTest {
         when(usuario.isEnabled()).thenReturn(false);
 
         assertThrows(IllegalStateException.class,
-                () -> usuarioService.solicitarExclusao(42));
+                () -> usuarioService.solicitarExclusao(42, "senha-atual"));
         verifyNoInteractions(sessaoUsuarioService);
     }
 
     @Test
     void contaInativaSemSolicitacaoNaoGanhaPrazoNovo() {
+        autorizarReautenticacao("senha-atual");
         Usuario usuario = mock(Usuario.class);
         when(usuarioRepository.findByIdForUpdate(42)).thenReturn(Optional.of(usuario));
         when(usuario.isEnabled()).thenReturn(false);
 
         assertThrows(IllegalStateException.class,
-                () -> usuarioService.solicitarExclusao(42));
+                () -> usuarioService.solicitarExclusao(42, "senha-atual"));
         verifyNoInteractions(sessaoUsuarioService);
+    }
+
+    @Test
+    void senhaIncorretaRegistraFalhaSemAlterarContaNemRevogarSessoes() {
+        Usuario usuario = mock(Usuario.class);
+        when(autenticacaoAbuso.permitirConfirmacaoExclusao(42)).thenReturn(true);
+        when(usuarioRepository.findByIdForUpdate(42)).thenReturn(Optional.of(usuario));
+        when(usuario.getSenha()).thenReturn("argon2-fixture-hash");
+        when(passwordEncoder.matches("senha-incorreta", "argon2-fixture-hash")).thenReturn(false);
+
+        assertThrows(BadCredentialsException.class,
+                () -> usuarioService.solicitarExclusao(42, "senha-incorreta"));
+        verify(autenticacaoAbuso).registrarFalhaConfirmacaoExclusao(42);
+        verify(usuario, never()).setAtivo(false);
+        verifyNoInteractions(sessaoUsuarioService);
+    }
+
+    @Test
+    void missingPasswordAndRateLimitedConfirmationAreRejectedBeforeDeletion() {
+        when(autenticacaoAbuso.permitirConfirmacaoExclusao(42)).thenReturn(false);
+        assertThrows(BadCredentialsException.class, () -> usuarioService.solicitarExclusao(42, null));
+        verifyNoInteractions(usuarioRepository, sessaoUsuarioService);
     }
 
     @Test
@@ -142,5 +169,10 @@ class UsuarioServiceExclusaoTest {
 
         assertFalse(usuarioService.cancelarExclusao("conta@example.test", "senha-teste", "198.51.100.42"));
         verifyNoInteractions(usuarioReativacaoService);
+    }
+
+    private void autorizarReautenticacao(String senha) {
+        when(autenticacaoAbuso.permitirConfirmacaoExclusao(42)).thenReturn(true);
+        when(passwordEncoder.matches(eq(senha), isNull())).thenReturn(true);
     }
 }

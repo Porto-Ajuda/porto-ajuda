@@ -14,7 +14,9 @@ import com.portoajuda.aplicacao_osc.service.CandidaturaVoluntariadoService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Pageable;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -27,16 +29,18 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.client.RestClient;
 import org.springframework.web.multipart.MultipartFile;
-import org.springframework.http.MediaType;
 import org.springframework.http.CacheControl;
 import java.net.URI;
+import org.springframework.web.server.ResponseStatusException;
 
 @RestController
 @RequiredArgsConstructor
 public class CandidaturaVoluntariadoController {
 
     private final CandidaturaVoluntariadoService candidaturaService;
+    private final RestClient restClient = RestClient.builder().build();
 
     @PreAuthorize("permitAll()")
     @GetMapping("/voluntariado/vagas/{vagaId}/disponibilidade")
@@ -109,9 +113,21 @@ public class CandidaturaVoluntariadoController {
 
     @PreAuthorize("isAuthenticated()")
     @GetMapping("/usuario/candidaturas/{candidaturaId}/certificado")
-    public ResponseEntity<Void> downloadCertificate(@PathVariable Integer candidaturaId,
-            @AuthenticationPrincipal Usuario usuario) {
-        return ResponseEntity.status(303).location(URI.create(candidaturaService.certificateUrl(candidaturaId, usuario)))
+    public ResponseEntity<?> downloadCertificate(@PathVariable Integer candidaturaId,
+            @AuthenticationPrincipal Usuario usuario,
+            @RequestParam(required = false, defaultValue = "false") boolean download) {
+        String signedUrl = candidaturaService.certificateUrl(candidaturaId, usuario);
+        if (download) {
+            byte[] pdf = restClient.get().uri(signedUrl).retrieve().body(byte[].class);
+            if (pdf == null || pdf.length == 0) {
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Certificado não encontrado.");
+            }
+            return ResponseEntity.ok()
+                    .contentType(MediaType.APPLICATION_PDF)
+                    .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"certificado-voluntariado.pdf\"")
+                    .body(pdf);
+        }
+        return ResponseEntity.status(303).location(URI.create(signedUrl))
                 .cacheControl(CacheControl.noStore()).build();
     }
 

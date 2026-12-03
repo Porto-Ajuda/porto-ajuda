@@ -1,0 +1,162 @@
+-- Selective import into a new, empty Supabase-compatible staging database.
+-- PREPARED ONLY: not executed. Never point this script at the source database.
+-- The target must already have the approved public schema/functions/triggers/RLS.
+-- A target-only marker must be created during staging provisioning:
+--   public.porto_ajuda_clean_target_marker(target_code text, target_ref text)
+-- with exactly one row target_code='porto-ajuda-clean-staging' and target_ref set to the
+-- reviewed destination project reference. The marker is deliberately absent from the source.
+-- Run before Spring Boot startup/InitializeService, so its role initializer cannot seed duplicate IDs.
+-- Copy all exports from the protected folder only after the backup restore test passes.
+\set ON_ERROR_STOP on
+\set QUIET on
+\set ECHO none
+\encoding UTF8
+
+BEGIN;
+SET LOCAL lock_timeout='5s';
+SET LOCAL statement_timeout='5min';
+
+DO $preflight$
+DECLARE
+    actual_count BIGINT;
+BEGIN
+    IF to_regclass('public.porto_ajuda_clean_target_marker') IS NULL THEN
+        RAISE EXCEPTION 'IMPORT BLOCKED: this database has no clean-staging target marker.';
+    END IF;
+    SELECT count(*) INTO actual_count
+      FROM public.porto_ajuda_clean_target_marker
+     WHERE target_code='porto-ajuda-clean-staging'
+       AND length(btrim(target_ref))>0;
+    IF actual_count<>1 THEN
+        RAISE EXCEPTION 'IMPORT BLOCKED: destination project marker is missing or ambiguous.';
+    END IF;
+    IF (SELECT count(*) FROM public.usuarios)<>0
+       OR (SELECT count(*) FROM auth.users)<>0
+       OR (SELECT count(*) FROM public.roles)<>0
+       OR (SELECT count(*) FROM public.usuario_roles)<>0
+       OR (SELECT count(*) FROM public.preferencias_acessibilidade)<>0
+       OR (SELECT count(*) FROM public.oscs)<>0
+       OR (SELECT count(*) FROM public.osc_membros)<>0
+       OR (SELECT count(*) FROM public.osc_causas)<>0
+       OR (SELECT count(*) FROM public.osc_ods)<>0
+       OR (SELECT count(*) FROM public.admin_assignments)<>0
+       OR (SELECT count(*) FROM public.ngo_representative_verification_config)<>0
+       OR (SELECT count(*) FROM public.ngo_representative_verification_legacy_exemptions)<>0
+       OR (SELECT count(*) FROM public.donation_fee_rules)<>0 THEN
+        RAISE EXCEPTION 'IMPORT BLOCKED: target application data is not empty; use a fresh clean staging database.';
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='anon')
+       OR NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='authenticated')
+       OR NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='service_role')
+       OR NOT EXISTS (SELECT 1 FROM pg_extension WHERE extname='supabase_vault' AND extversion='0.3.1')
+       OR NOT EXISTS (SELECT 1 FROM pg_extension WHERE extname='pgcrypto')
+       OR NOT EXISTS (SELECT 1 FROM pg_extension WHERE extname='uuid-ossp')
+       OR NOT EXISTS (SELECT 1 FROM pg_extension WHERE extname='pg_stat_statements') THEN
+        RAISE EXCEPTION 'IMPORT BLOCKED: Supabase roles/extensions are missing or incompatible.';
+    END IF;
+END
+$preflight$;
+
+\copy public.roles FROM 'C:/Users/MarBrasil/AppData/Local/PortoAjuda/ProtectedBackups/selective-export-20261125/roles.csv' WITH (FORMAT csv, HEADER true, ENCODING 'UTF8')
+\copy public.usuarios FROM 'C:/Users/MarBrasil/AppData/Local/PortoAjuda/ProtectedBackups/selective-export-20261125/usuarios.csv' WITH (FORMAT csv, HEADER true, ENCODING 'UTF8')
+\copy public.usuario_roles FROM 'C:/Users/MarBrasil/AppData/Local/PortoAjuda/ProtectedBackups/selective-export-20261125/usuario_roles.csv' WITH (FORMAT csv, HEADER true, ENCODING 'UTF8')
+\copy public.preferencias_acessibilidade FROM 'C:/Users/MarBrasil/AppData/Local/PortoAjuda/ProtectedBackups/selective-export-20261125/preferencias_acessibilidade.csv' WITH (FORMAT csv, HEADER true, ENCODING 'UTF8')
+\copy public.admin_assignments FROM 'C:/Users/MarBrasil/AppData/Local/PortoAjuda/ProtectedBackups/selective-export-20261125/admin_assignments_active.csv' WITH (FORMAT csv, HEADER true, ENCODING 'UTF8')
+\copy public.oscs FROM 'C:/Users/MarBrasil/AppData/Local/PortoAjuda/ProtectedBackups/selective-export-20261125/oscs.csv' WITH (FORMAT csv, HEADER true, ENCODING 'UTF8')
+\copy public.osc_membros FROM 'C:/Users/MarBrasil/AppData/Local/PortoAjuda/ProtectedBackups/selective-export-20261125/osc_membros.csv' WITH (FORMAT csv, HEADER true, ENCODING 'UTF8')
+\copy public.osc_causas FROM 'C:/Users/MarBrasil/AppData/Local/PortoAjuda/ProtectedBackups/selective-export-20261125/osc_causas.csv' WITH (FORMAT csv, HEADER true, ENCODING 'UTF8')
+\copy public.osc_ods FROM 'C:/Users/MarBrasil/AppData/Local/PortoAjuda/ProtectedBackups/selective-export-20261125/osc_ods.csv' WITH (FORMAT csv, HEADER true, ENCODING 'UTF8')
+\copy public.ngo_representative_verification_config FROM 'C:/Users/MarBrasil/AppData/Local/PortoAjuda/ProtectedBackups/selective-export-20261125/ngo_representative_verification_config.csv' WITH (FORMAT csv, HEADER true, ENCODING 'UTF8')
+\copy public.ngo_representative_verification_legacy_exemptions FROM 'C:/Users/MarBrasil/AppData/Local/PortoAjuda/ProtectedBackups/selective-export-20261125/ngo_representative_verification_legacy_exemptions.csv' WITH (FORMAT csv, HEADER true, ENCODING 'UTF8')
+
+-- Explicit IDs are copied from sequence-backed columns. Position each serial sequence after import.
+SELECT setval(pg_get_serial_sequence('public.usuarios','id'),
+              (SELECT max(id) FROM public.usuarios),true);
+SELECT setval(pg_get_serial_sequence('public.roles','id'),
+              (SELECT max(id) FROM public.roles),true);
+SELECT setval(pg_get_serial_sequence('public.oscs','id'),
+              (SELECT max(id) FROM public.oscs),true);
+
+DO $postflight$
+BEGIN
+    IF (SELECT count(*) FROM public.usuarios)<>6
+       OR (SELECT count(*) FROM public.usuarios WHERE id>60)<>0
+       OR (SELECT array_agg(id ORDER BY id) FROM public.usuarios)<>ARRAY[47,48,50,51,52,53]
+       OR (SELECT count(*) FROM public.usuarios WHERE senha_hash IS NOT NULL)<>6
+       OR (SELECT count(*) FROM auth.users)<>0 THEN
+        RAISE EXCEPTION 'IMPORT POSTFLIGHT FAILED: retained account scope/count/hash presence differs from reviewed baseline.';
+    END IF;
+    IF (SELECT count(*) FROM public.roles)<>3
+       OR (SELECT array_agg(id ORDER BY id) FROM public.roles)<>ARRAY[1,2,3]
+       OR (SELECT count(*) FROM public.usuario_roles)<>13
+       OR EXISTS (SELECT 1 FROM public.usuario_roles ur LEFT JOIN public.usuarios u ON u.id=ur.id_usuario WHERE u.id IS NULL OR ur.id_usuario>60)
+       OR (SELECT count(*) FROM public.preferencias_acessibilidade)<>3
+       OR EXISTS (SELECT 1 FROM public.preferencias_acessibilidade p LEFT JOIN public.usuarios u ON u.id=p.id_usuario WHERE u.id IS NULL OR p.id_usuario>60)
+       OR (SELECT count(*) FROM public.admin_assignments WHERE status='ACTIVE')<>2
+       OR (SELECT array_agg(usuario_id ORDER BY usuario_id) FROM public.admin_assignments WHERE status='ACTIVE')<>ARRAY[47,48]
+       OR EXISTS (SELECT 1 FROM public.admin_assignments WHERE status='ACTIVE' AND usuario_id>60)
+       OR (SELECT count(*) FROM public.admin_assignments WHERE status='ACTIVE' AND profile='SUPER_ADMIN')<>2
+       OR EXISTS (SELECT 1 FROM public.admin_assignments a LEFT JOIN public.usuarios u ON u.id=a.usuario_id WHERE a.status='ACTIVE' AND u.id IS NULL) THEN
+        RAISE EXCEPTION 'IMPORT POSTFLIGHT FAILED: role/profile assignments differ from reviewed baseline.';
+    END IF;
+    IF (SELECT count(*) FROM public.oscs)<>2
+       OR (SELECT count(*) FROM public.oscs WHERE id=10 AND cnpj='58218207000117')<>1
+       OR (SELECT count(*) FROM public.oscs WHERE id=11 AND cnpj='55674980000108')<>1 THEN
+        RAISE EXCEPTION 'IMPORT POSTFLIGHT FAILED: protected NGO identity/count mismatch.';
+    END IF;
+    IF (SELECT count(*) FROM public.osc_membros WHERE id_osc IN (10,11))<>3
+       OR (SELECT count(*) FROM public.osc_membros WHERE (id_osc,id_usuario,cargo_osc) IN ((10,47,'CRIADOR'),(11,47,'CRIADOR'),(11,51,'ADMINISTRADOR')))<>3
+       OR EXISTS (SELECT 1 FROM public.osc_membros m LEFT JOIN public.usuarios u ON u.id=m.id_usuario WHERE m.id_osc IN (10,11) AND (u.id IS NULL OR m.id_usuario>60))
+       OR (SELECT count(*) FROM public.osc_causas WHERE id_osc IN (10,11))<>6
+       OR EXISTS (SELECT 1 FROM public.osc_ods)
+       OR (SELECT count(*) FROM public.ngo_representative_verification_config)<>1
+       OR (SELECT count(*) FROM public.ngo_representative_verification_legacy_exemptions WHERE osc_id IN (10,11))<>2 THEN
+        RAISE EXCEPTION 'IMPORT POSTFLIGHT FAILED: protected NGO registration/configuration mismatch.';
+    END IF;
+    IF EXISTS (SELECT 1 FROM public.oscs o LEFT JOIN public.usuarios u ON u.id=o.id_usuario_criador WHERE o.id IN (10,11) AND (u.id IS NULL OR o.id_usuario_criador<>47)) THEN
+        RAISE EXCEPTION 'IMPORT POSTFLIGHT FAILED: protected NGO creator is missing or outside the approved user scope.';
+    END IF;
+    IF EXISTS (
+        SELECT 1 FROM (VALUES
+            ('usuarios_id_seq',53::bigint),
+            ('roles_id_seq',3::bigint),
+            ('oscs_id_seq',11::bigint)
+        ) expected(sequence_name,last_value)
+        LEFT JOIN pg_sequences s ON s.schemaname='public' AND s.sequencename=expected.sequence_name
+        WHERE s.last_value IS DISTINCT FROM expected.last_value
+    ) THEN
+        RAISE EXCEPTION 'IMPORT POSTFLIGHT FAILED: sequence positions do not match imported maximum IDs.';
+    END IF;
+    IF EXISTS (SELECT 1 FROM public.post)
+       OR EXISTS (SELECT 1 FROM public.vagas_voluntariado)
+       OR EXISTS (SELECT 1 FROM public.candidaturas_voluntariado)
+       OR EXISTS (SELECT 1 FROM public.post_causas)
+       OR EXISTS (SELECT 1 FROM public.content_reports)
+       OR EXISTS (SELECT 1 FROM public.content_moderation_blocks)
+       OR EXISTS (SELECT 1 FROM public.content_report_review_history)
+       OR EXISTS (SELECT 1 FROM public.moderation_point_ledger)
+       OR EXISTS (SELECT 1 FROM public.moderation_appeals)
+       OR EXISTS (SELECT 1 FROM public.moderation_point_restrictions)
+       OR EXISTS (SELECT 1 FROM public.historico_status_osc)
+       OR EXISTS (SELECT 1 FROM public.donation_campaigns)
+       OR EXISTS (SELECT 1 FROM public.doacoes)
+       OR EXISTS (SELECT 1 FROM public.doacao_stripe_events)
+       OR EXISTS (SELECT 1 FROM public.donation_campaign_contributions)
+       OR EXISTS (SELECT 1 FROM public.donation_campaign_ledger_entries)
+       OR EXISTS (SELECT 1 FROM public.donation_campaign_stripe_events)
+       OR EXISTS (SELECT 1 FROM public.stripe_accounts) THEN
+        RAISE EXCEPTION 'IMPORT POSTFLIGHT FAILED: excluded content/history/financial rows exist in clean target.';
+    END IF;
+    IF EXISTS (SELECT 1 FROM public.sessoes_usuario)
+       OR EXISTS (SELECT 1 FROM public.codigos_autenticacao)
+       OR EXISTS (SELECT 1 FROM public.recuperacoes_senha)
+       OR EXISTS (SELECT 1 FROM public.phone_verification_challenges)
+       OR EXISTS (SELECT 1 FROM public.admin_privileged_sessions)
+       OR EXISTS (SELECT 1 FROM public.admin_auth_challenges)
+       OR EXISTS (SELECT 1 FROM public.admin_auth_deliveries) THEN
+        RAISE EXCEPTION 'IMPORT POSTFLIGHT FAILED: session/temporary authentication data was copied.';
+    END IF;
+END
+$postflight$;
+
+COMMIT;

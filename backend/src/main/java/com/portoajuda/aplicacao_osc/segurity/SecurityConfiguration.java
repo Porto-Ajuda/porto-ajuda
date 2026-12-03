@@ -158,6 +158,8 @@ public class SecurityConfiguration {
                                                 .permitAll()
 
                                                 .requestMatchers(HttpMethod.GET,
+                                                                "/noticias-sociais",
+                                                                "/noticias-sociais/rss.xml",
                                                                 "/support-assistant/intro",
                                                                 "/support-assistant/public-search",
                                                                 "/donation-campaigns",

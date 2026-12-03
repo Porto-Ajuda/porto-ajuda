@@ -3,6 +3,7 @@ package com.portoajuda.aplicacao_osc.service;
 import com.portoajuda.aplicacao_osc.entity.SessaoUsuario;
 import com.portoajuda.aplicacao_osc.entity.Usuario;
 import com.portoajuda.aplicacao_osc.repository.SessaoUsuarioRepository;
+import com.portoajuda.aplicacao_osc.repository.RefreshTokenConsumidoRepository;
 import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
@@ -19,7 +20,8 @@ class SessaoUsuarioDesativadoTest {
     @Test
     void refreshDeContaDesativadaRevogaSessaoESemEmitirCredenciais() {
         SessaoUsuarioRepository repository = mock(SessaoUsuarioRepository.class);
-        SessaoUsuarioService service = new SessaoUsuarioService(repository);
+        SessaoUsuarioService service = new SessaoUsuarioService(repository,
+                mock(RefreshTokenConsumidoRepository.class));
         SessaoUsuario sessao = mock(SessaoUsuario.class);
         Usuario usuario = mock(Usuario.class);
 

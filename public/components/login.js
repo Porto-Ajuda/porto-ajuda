@@ -8,6 +8,7 @@
  * ===================================================== */
 
 import { getAPI_URL } from "./modoBack.js";
+import { destinoSeguroAposLogin } from "./login-redirect.js";
 import {
     marcarSessaoAnonima,
     marcarSessaoAutenticada,
@@ -32,23 +33,6 @@ import {
     const mostrarFormularioCancelamento = document.getElementById("mostrar-cancelamento-exclusao");
     const voltarLoginCancelamento = document.getElementById("voltar-login-cancelamento");
     const estadoCancelarExclusao = document.getElementById("estado-cancelar-exclusao");
-
-    function destinoSeguroAposLogin() {
-        const solicitado = new URLSearchParams(window.location.search).get("retorno");
-        if (!solicitado || !solicitado.startsWith("/") || solicitado.startsWith("//") || solicitado.includes("\\")) return "/";
-        try {
-            const destino = new URL(solicitado, window.location.origin);
-            const rotasPermitidas = new Set([
-                "/", "/pages/Porto-Ajuda.html", "/catalogo", "/pages/catalogo.html",
-                "/pages/ong-profile.html", "/ong-profile"
-            ]);
-            return destino.origin === window.location.origin && rotasPermitidas.has(destino.pathname)
-                ? `${destino.pathname}${destino.search}${destino.hash}`
-                : "/";
-        } catch {
-            return "/";
-        }
-    }
 
     const avisoExclusao = new URLSearchParams(window.location.search)
         .get("exclusao");
@@ -380,8 +364,14 @@ import {
     // ---------- LOGIN ----------
 
     if (formLogin) {
+        let loginEmAndamento = false;
+
         formLogin.addEventListener("submit", async function (event) {
             event.preventDefault();
+
+            if (loginEmAndamento || !formLogin.reportValidity()) {
+                return;
+            }
 
             const usuarioLogin = {
                 email: document.getElementById("email-login").value.trim(),
@@ -390,16 +380,36 @@ import {
             };
 
             const botao = formLogin.querySelector("button[type='submit']");
+            const rotuloBotao = botao?.querySelector("[data-login-label]");
+            const spinner = botao?.querySelector(".login-loading-spinner");
+            const textoOriginal = rotuloBotao?.textContent;
+            loginEmAndamento = true;
 
             if (botao) {
                 botao.disabled = true;
+                botao.setAttribute("aria-busy", "true");
+            }
+
+            if (rotuloBotao) {
+                rotuloBotao.textContent = "Conectando...";
+            }
+            if (spinner) {
+                spinner.hidden = false;
             }
 
             try {
                 await postLogin(usuarioLogin);
             } finally {
+                loginEmAndamento = false;
                 if (botao) {
                     botao.disabled = false;
+                    botao.removeAttribute("aria-busy");
+                }
+                if (rotuloBotao) {
+                    rotuloBotao.textContent = textoOriginal;
+                }
+                if (spinner) {
+                    spinner.hidden = true;
                 }
             }
         });

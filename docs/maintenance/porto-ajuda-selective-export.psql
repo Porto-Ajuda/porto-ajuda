@@ -1,0 +1,86 @@
+-- Export aprovado para migração seletiva; PREPARADO, NÃO EXECUTADO.
+-- Source-side transaction is READ ONLY. Client-side CSVs contain personal data/password hashes.
+-- Destination folder is outside OneDrive/Git and has a user-only ACL. Do not log CSV contents.
+-- This exports active account/NGO configuration only; no sessions/challenges or historical records.
+\set ON_ERROR_STOP on
+\set QUIET on
+\set ECHO none
+\encoding UTF8
+
+BEGIN TRANSACTION READ ONLY;
+
+SELECT CASE WHEN
+    (SELECT count(*) FROM public.usuarios WHERE id<=60)=6
+    AND (SELECT count(*) FROM public.usuarios WHERE id>60)=324
+    AND (SELECT array_agg(id ORDER BY id) FROM public.usuarios WHERE id<=60)=ARRAY[47,48,50,51,52,53]
+    AND (SELECT count(*) FROM public.usuarios WHERE id<=60 AND senha_hash IS NOT NULL)=6
+    AND (SELECT count(*) FROM auth.users)=0
+    AND (SELECT count(*) FROM public.oscs)=137
+    AND (SELECT count(*) FROM public.oscs WHERE id=10 AND cnpj='58218207000117')=1
+    AND (SELECT count(*) FROM public.oscs WHERE id=11 AND cnpj='55674980000108')=1
+    AND (SELECT count(*) FROM public.roles)=3
+    AND (SELECT array_agg(id ORDER BY id) FROM public.roles)=ARRAY[1,2,3]
+    AND (SELECT count(*) FROM public.usuario_roles WHERE id_usuario<=60)=13
+    AND (SELECT count(*) FROM public.usuario_roles WHERE id_usuario>60)=60
+    AND (SELECT count(*) FROM public.preferencias_acessibilidade)=3
+    AND (SELECT count(*) FROM public.admin_assignments WHERE status='ACTIVE')=2
+    AND (SELECT count(*) FROM public.admin_assignments WHERE status='ACTIVE' AND usuario_id<=60)=2
+    AND (SELECT array_agg(usuario_id ORDER BY usuario_id) FROM public.admin_assignments WHERE status='ACTIVE')=ARRAY[47,48]
+    AND (SELECT count(*) FROM public.admin_assignments WHERE status='REVOKED')=16
+    AND (SELECT count(*) FROM public.osc_membros WHERE id_osc IN (10,11))=3
+    AND (SELECT count(*) FROM public.osc_membros WHERE id_osc IN (10,11) AND id_usuario<=60)=3
+    AND (SELECT count(*) FROM public.osc_membros WHERE id_osc IN (10,11) AND id_usuario>60)=0
+    AND (SELECT count(*) FROM public.osc_membros WHERE id_osc IN (10,11) AND cargo_osc='CRIADOR')=2
+    AND (SELECT count(*) FROM public.osc_membros WHERE id_osc IN (10,11) AND cargo_osc='ADMINISTRADOR')=1
+    AND (SELECT count(*) FROM public.oscs WHERE id IN (10,11) AND id_usuario_criador=47)=2
+    AND (SELECT count(*) FROM public.osc_membros WHERE (id_osc,id_usuario,cargo_osc) IN ((10,47,'CRIADOR'),(11,47,'CRIADOR'),(11,51,'ADMINISTRADOR')))=3
+    AND (SELECT count(*) FROM public.osc_causas WHERE id_osc IN (10,11))=6
+    AND (SELECT count(*) FROM public.osc_ods WHERE id_osc IN (10,11))=0
+    AND (SELECT count(*) FROM public.ngo_representative_verification_config)=1
+    AND (SELECT count(*) FROM public.ngo_representative_verification_legacy_exemptions WHERE osc_id IN (10,11))=2
+    AND NOT EXISTS (
+        SELECT 1 FROM public.oscs o
+         WHERE o.id IN (10,11)
+           AND (o.id_usuario_criador>60 OR o.id_usuario_desativou>60
+                OR o.id_usuario_desativou_snapshot>60 OR o.id_usuario_arquivou>60
+                OR o.id_usuario_arquivou_snapshot>60)
+    )
+    AND NOT EXISTS (SELECT 1 FROM public.admin_assignments WHERE status='ACTIVE' AND usuario_id>60)
+    AND NOT EXISTS (
+        SELECT 1 FROM public.admin_assignments
+         WHERE status='ACTIVE'
+           AND (usuario_id_snapshot>60 OR granted_by_user_id_snapshot>60 OR last_modified_by_user_id_snapshot>60)
+    )
+    AND (
+        SELECT count(DISTINCT s.id)
+          FROM (
+            SELECT o.logo AS url FROM public.oscs o WHERE o.id IN (10,11) AND o.logo IS NOT NULL
+            UNION ALL
+            SELECT u.foto_perfil_url FROM public.usuarios u WHERE u.id<=60 AND u.foto_perfil_url IS NOT NULL
+          ) refs
+          JOIN storage.objects s
+            ON s.bucket_id=substring(refs.url from '/storage/v1/object/public/([^/]+)/')
+           AND s.name=regexp_replace(refs.url,'^.*/storage/v1/object/public/[^/]+/','')
+         WHERE refs.url ~ '/storage/v1/object/public/'
+    )=6
+THEN 'true' ELSE 'false' END AS source_preflight_ok
+\gset
+
+\if :source_preflight_ok
+\copy (SELECT * FROM public.roles ORDER BY id) TO 'C:/Users/MarBrasil/AppData/Local/PortoAjuda/ProtectedBackups/selective-export-20261125/roles.csv' WITH (FORMAT csv, HEADER true, ENCODING 'UTF8')
+\copy (SELECT * FROM public.usuarios WHERE id<=60 ORDER BY id) TO 'C:/Users/MarBrasil/AppData/Local/PortoAjuda/ProtectedBackups/selective-export-20261125/usuarios.csv' WITH (FORMAT csv, HEADER true, ENCODING 'UTF8')
+\copy (SELECT * FROM public.usuario_roles WHERE id_usuario<=60 ORDER BY id_usuario,id_role) TO 'C:/Users/MarBrasil/AppData/Local/PortoAjuda/ProtectedBackups/selective-export-20261125/usuario_roles.csv' WITH (FORMAT csv, HEADER true, ENCODING 'UTF8')
+\copy (SELECT * FROM public.preferencias_acessibilidade WHERE id_usuario<=60 ORDER BY id_usuario) TO 'C:/Users/MarBrasil/AppData/Local/PortoAjuda/ProtectedBackups/selective-export-20261125/preferencias_acessibilidade.csv' WITH (FORMAT csv, HEADER true, ENCODING 'UTF8')
+\copy (SELECT * FROM public.admin_assignments WHERE status='ACTIVE' AND usuario_id<=60 ORDER BY id) TO 'C:/Users/MarBrasil/AppData/Local/PortoAjuda/ProtectedBackups/selective-export-20261125/admin_assignments_active.csv' WITH (FORMAT csv, HEADER true, ENCODING 'UTF8')
+\copy (SELECT * FROM public.oscs WHERE id IN (10,11) ORDER BY id) TO 'C:/Users/MarBrasil/AppData/Local/PortoAjuda/ProtectedBackups/selective-export-20261125/oscs.csv' WITH (FORMAT csv, HEADER true, ENCODING 'UTF8')
+\copy (SELECT * FROM public.osc_membros WHERE id_osc IN (10,11) AND id_usuario<=60 ORDER BY id_osc,id_usuario) TO 'C:/Users/MarBrasil/AppData/Local/PortoAjuda/ProtectedBackups/selective-export-20261125/osc_membros.csv' WITH (FORMAT csv, HEADER true, ENCODING 'UTF8')
+\copy (SELECT * FROM public.osc_causas WHERE id_osc IN (10,11) ORDER BY id_osc,causa) TO 'C:/Users/MarBrasil/AppData/Local/PortoAjuda/ProtectedBackups/selective-export-20261125/osc_causas.csv' WITH (FORMAT csv, HEADER true, ENCODING 'UTF8')
+\copy (SELECT * FROM public.osc_ods WHERE id_osc IN (10,11) ORDER BY id_osc,ods) TO 'C:/Users/MarBrasil/AppData/Local/PortoAjuda/ProtectedBackups/selective-export-20261125/osc_ods.csv' WITH (FORMAT csv, HEADER true, ENCODING 'UTF8')
+\copy (SELECT * FROM public.ngo_representative_verification_config ORDER BY id) TO 'C:/Users/MarBrasil/AppData/Local/PortoAjuda/ProtectedBackups/selective-export-20261125/ngo_representative_verification_config.csv' WITH (FORMAT csv, HEADER true, ENCODING 'UTF8')
+\copy (SELECT * FROM public.ngo_representative_verification_legacy_exemptions WHERE osc_id IN (10,11) ORDER BY osc_id) TO 'C:/Users/MarBrasil/AppData/Local/PortoAjuda/ProtectedBackups/selective-export-20261125/ngo_representative_verification_legacy_exemptions.csv' WITH (FORMAT csv, HEADER true, ENCODING 'UTF8')
+\else
+ROLLBACK;
+\quit 3
+\endif
+
+ROLLBACK;
