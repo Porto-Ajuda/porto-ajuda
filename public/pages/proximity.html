@@ -32,6 +32,7 @@
     >
 
     <!-- Scripts do projeto -->
+    <script src="../runtime-config.js"></script>
     <script type="module" src="../components/proximity.js" defer></script>
     <script type="module" src="../components/header_footer.js" defer></script>
     <script type="module" src="../components/ongs-painel.js" defer></script>
@@ -250,29 +251,18 @@
         </div>
 
 
-        <!-- Mensagem de endereço copiado -->
-        <p
-            class="msg-copiado"
-            id="msg-copiado"
-            role="status"
-            aria-live="polite"
-        ></p>
-
-
         <!-- ========================= -->
-        <!-- GOOGLE MAPS -->
+        <!-- NAVEGAÇÃO -->
         <!-- ========================= -->
 
-        <a
+        <button
             class="btn-maps"
             id="btn-maps"
-            href="#"
-            target="_blank"
-            rel="noopener noreferrer"
+            type="button"
         >
             <i class="fa-solid fa-location-dot"></i>
-            Abrir no Google Maps
-        </a>
+            Como chegar
+        </button>
 
 
         <!-- ========================= -->

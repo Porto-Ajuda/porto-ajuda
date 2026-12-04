@@ -108,6 +108,11 @@ public class SecurityConfiguration {
                                                 .requestMatchers(HttpMethod.GET, "/perfil")
                                                 .permitAll()
 
+                                                // Configuração pública mínima usada pelo frontend estático.
+                                                // Mantenha a permissão restrita ao GET deste único arquivo.
+                                                .requestMatchers(HttpMethod.GET, "/runtime-config.js")
+                                                .permitAll()
+
                                                 // Rotas públicas de autenticação
                                                 .requestMatchers(
                                                                 HttpMethod.GET,

@@ -128,6 +128,15 @@ class PageAccessSecurityTest {
                 .andExpect(status().isOk())
                 .andExpect(forwardedUrl("/pages/perfil.html"));
 
+        mockMvc.perform(get("/runtime-config.js"))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith("text/javascript"))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString(
+                        "window.PORTO_AJUDA_UBER_CLIENT_ID")));
+
+        mockMvc.perform(get("/runtime-config.js/other"))
+                .andExpect(status().isUnauthorized());
+
         mockMvc.perform(get("/usuario/perfil"))
                 .andExpect(status().isUnauthorized());
     }

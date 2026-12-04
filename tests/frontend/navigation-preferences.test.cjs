@@ -57,6 +57,32 @@ test("Uber refuses to build without its official client ID and uses the document
   assert.match(source, /A integração com Uber requer o Client ID oficial/);
 });
 
+test("Uber delegates pickup to its app and keeps NGO coordinates, name and address only as destination", async () => {
+  const logic = await loadLogic();
+  const destination = {
+    latitude: -23.9612,
+    longitude: -46.3321,
+    name: "Instituto Porto Ajuda",
+    address: "Rua São Bento, 12, Santos/SP"
+  };
+  const url = new URL(logic.buildNavigationUrl("UBER", destination, {
+    uberClientId: "public-client-id"
+  }));
+
+  assert.equal(url.searchParams.get("pickup"), "my_location");
+  assert.notEqual(url.searchParams.get("pickup"), `${destination.latitude},${destination.longitude}`);
+  assert.deepEqual(JSON.parse(url.searchParams.get("drop[0]")), {
+    latitude: destination.latitude,
+    longitude: destination.longitude,
+    addressLine1: destination.name,
+    addressLine2: destination.address
+  });
+
+  const navigationModule = await require("node:fs/promises").readFile(
+    resolve(__dirname, "../../public/components/navigation-preferences.js"), "utf8");
+  assert.doesNotMatch(navigationModule, /navigator\.geolocation/);
+});
+
 test("navigation implementation avoids exposing user/session identifiers and uses dedicated account preference endpoint", async () => {
   const { readFile } = require("node:fs/promises");
   const source = await readFile(resolve(__dirname, "../../public/components/navigation-preferences.js"), "utf8");
@@ -80,4 +106,54 @@ test("navigation modal preserves explicit confirmation, accessible choice, remem
   assert.match(source, /chooseAnother/);
   assert.match(css, /@media\(max-width:480px\)/);
   assert.match(css, /:focus-visible/);
+});
+
+test("Waze uses encoded address-only navigation when verified coordinates are unavailable", async () => {
+  const logic = await loadLogic();
+  const address = "Av. S\u00e3o Jo\u00e3o, n\u00ba 45, ap. 3 \u2014 Centro & fundos, S\u00e3o Vicente/SP";
+  const maps = new URL(logic.buildNavigationUrl("GOOGLE_MAPS", { address }));
+  assert.equal(maps.origin, "https://www.google.com");
+  assert.equal(maps.searchParams.get("api"), "1");
+  assert.equal(maps.searchParams.get("destination"), address);
+  const url = new URL(logic.buildNavigationUrl("WAZE", { address }));
+  assert.equal(url.origin, "https://waze.com");
+  assert.equal(url.pathname, "/ul");
+  assert.equal(url.searchParams.get("q"), address);
+  assert.equal(url.searchParams.get("navigate"), "yes");
+  assert.equal(url.searchParams.has("ll"), false);
+});
+
+test("account and anonymous preferences remain isolated and account settings expose ALWAYS_ASK", async () => {
+  const { readFile } = require("node:fs/promises");
+  const source = await readFile(resolve(__dirname, "../../public/components/navigation-preferences.js"), "utf8");
+  const settings = await readFile(resolve(__dirname, "../../public/pages/perfil.html"), "utf8");
+  assert.match(source, /const authenticated = obterEstadoSessao\(\) === "authenticated"/);
+  assert.match(source, /fetchAutenticado\("\/usuario\/preferencias\/navegacao"/);
+  assert.match(source, /writeLocalPreference\(normalized\)/);
+  assert.match(source, /sessionVersion !== preferenceSessionVersion/);
+  assert.match(source, /portoajuda:sessao-autenticada/);
+  assert.match(source, /portoajuda:sessao-anonima/);
+  assert.match(settings, /<option value="ALWAYS_ASK">Perguntar sempre<\/option>/);
+  assert.match(settings, /id="pa-navigation-save"/);
+});
+
+test("modal cancellation, provider selection, and explicit remember behavior remain separate", async () => {
+  const { readFile } = require("node:fs/promises");
+  const source = await readFile(resolve(__dirname, "../../public/components/navigation-preferences.js"), "utf8");
+  assert.match(source, /<form method="dialog"/);
+  assert.match(source, /type="submit" value="cancel"/);
+  assert.match(source, /dialog\.addEventListener\("change"/);
+  assert.match(source, /modal\.querySelector\("#pa-navigation-remember"\)\.checked = false/);
+  assert.match(source, /if \(dialog\.querySelector\("#pa-navigation-remember"\)\.checked\) await saveNavigationPreference\(selected\)/);
+  assert.match(source, /event\.key === "Escape"/);
+  assert.match(source, /target\?\.isConnected/);
+  assert.match(source, /navigationOpening \|\| dialog\?\.open/);
+  assert.match(source, /navigationConfirmationInProgress/);
+});
+
+test("invalid navigation destinations are reported through the site notification system", async () => {
+  const { readFile } = require("node:fs/promises");
+  const source = await readFile(resolve(__dirname, "../../public/components/navigation-preferences.js"), "utf8");
+  assert.match(source, /validateNavigationDestination\(destination\)/);
+  assert.match(source, /notificarToast\(error\.message \|\| "O destino n\u00e3o \u00e9 v\u00e1lido para navega\u00e7\u00e3o\."\s*,\s*\{ tipo: "aviso" \}\)/);
 });

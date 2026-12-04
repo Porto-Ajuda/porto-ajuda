@@ -1,4 +1,5 @@
 {
+  "buildCommand": "node scripts/generate-public-config.cjs",
   "cleanUrls": true,
   "trailingSlash": false,
   "outputDirectory": "public",

@@ -18,6 +18,14 @@ O Spring Boot cria o `DataSource` a partir dessas propriedades e exige SSL (`ssl
 
 Configure as tres variaveis no ambiente do processo ou em `.env` ignorado pelo Git na raiz. `application.properties` importa explicitamente `.env` do diretorio atual ou do diretorio pai, suportando inicializacao pela raiz do repositorio ou por `backend`; o ambiente do processo tambem e aceito.
 
+Para disponibilizar o Uber no seletor de navegação do frontend estático, configure `PORTO_AJUDA_UBER_CLIENT_ID` com o Application ID público do app Uber no `.env` da raiz e gere `public/runtime-config.js` antes de iniciar o backend:
+
+```powershell
+node scripts/generate-public-config.cjs
+```
+
+O arquivo gerado contém somente essa configuração pública e é ignorado pelo Git. No build da Vercel, defina a mesma variável no painel do projeto; o `buildCommand` gera o arquivo automaticamente. Não configure Client Secret nem Access Token no frontend.
+
 Execute o backend a partir de `backend` com `mvnw.cmd spring-boot:run` no Windows ou `./mvnw spring-boot:run` em Unix. O backend usará as mesmas variáveis e o mesmo Supabase usados pelo deploy.
 
 O `.env` usa exclusivamente `DB_URL`, `DB_USER` e `DB_PASSWORD` para o datasource. O usuario pelo pooler Supabase deve preservar o identificador de projeto exigido pelo provedor.

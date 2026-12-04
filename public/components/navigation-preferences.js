@@ -1,5 +1,6 @@
 import { fetchAutenticado } from "./api.js";
 import { obterEstadoSessao } from "./auth.js";
+import { notificarToast } from "./notificacoes.js";
 import { buildNavigationUrl, NAVIGATION_PREFERENCE_KEY, normalizeNavigationPreference, validNavigationCoordinates, validateNavigationDestination } from "./navigation-preferences-logic.js";
 export { buildNavigationUrl, NAVIGATION_PREFERENCE_KEY, NAVIGATION_PROVIDERS, normalizeNavigationPreference, validNavigationCoordinates } from "./navigation-preferences-logic.js";
 const LABELS = { GOOGLE_MAPS: "Google Maps", WAZE: "Waze", UBER: "Uber" };
@@ -11,9 +12,13 @@ const DESCRIPTIONS = {
 const UBER_CLIENT_ID = String(window.PORTO_AJUDA_UBER_CLIENT_ID || "").trim();
 let preference = readLocalPreference();
 let activeAccountPreference = false;
+let accountPreferenceRequest = null;
+let preferenceSessionVersion = 0;
 let currentDestination = null;
 let returnFocus = null;
 let dialog;
+let navigationOpening = false;
+let navigationConfirmationInProgress = false;
 
 function readLocalPreference() {
   try { return normalizeNavigationPreference(localStorage.getItem(NAVIGATION_PREFERENCE_KEY)); }
@@ -24,37 +29,67 @@ function writeLocalPreference(value) {
   catch { return false; }
 }
 
-async function loadAccountPreference() {
-  if (obterEstadoSessao() !== "authenticated") return false;
-  try {
-    const response = await fetchAutenticado("/usuario/preferencias", { method: "GET" });
-    if (!response.ok) { preference = "ALWAYS_ASK"; activeAccountPreference = true; updatePreferenceSelect(); return false; }
-    const body = await response.json();
-    preference = normalizeNavigationPreference(body?.aplicativoNavegacao);
-    activeAccountPreference = true;
-    updatePreferenceSelect();
-    return true;
-  } catch { preference = "ALWAYS_ASK"; activeAccountPreference = true; updatePreferenceSelect(); return false; }
+function loadAccountPreference() {
+  if (obterEstadoSessao() !== "authenticated") return Promise.resolve(false);
+  if (accountPreferenceRequest) return accountPreferenceRequest;
+
+  const sessionVersion = preferenceSessionVersion;
+  accountPreferenceRequest = (async () => {
+    try {
+      const response = await fetchAutenticado("/usuario/preferencias", { method: "GET" });
+      if (sessionVersion !== preferenceSessionVersion || obterEstadoSessao() !== "authenticated") return false;
+      if (!response.ok) {
+        preference = "ALWAYS_ASK";
+        activeAccountPreference = true;
+        updatePreferenceSelect();
+        return false;
+      }
+      const body = await response.json();
+      if (sessionVersion !== preferenceSessionVersion || obterEstadoSessao() !== "authenticated") return false;
+      preference = normalizeNavigationPreference(body?.aplicativoNavegacao);
+      activeAccountPreference = true;
+      updatePreferenceSelect();
+      return true;
+    } catch {
+      if (sessionVersion !== preferenceSessionVersion || obterEstadoSessao() !== "authenticated") return false;
+      preference = "ALWAYS_ASK";
+      activeAccountPreference = true;
+      updatePreferenceSelect();
+      return false;
+    }
+  })();
+
+  const request = accountPreferenceRequest;
+  return request.finally(() => {
+    if (accountPreferenceRequest === request) accountPreferenceRequest = null;
+  });
 }
 
 export async function saveNavigationPreference(value) {
   const normalized = normalizeNavigationPreference(value);
-  if (obterEstadoSessao() === "authenticated") {
+  const sessionVersion = preferenceSessionVersion;
+  const authenticated = obterEstadoSessao() === "authenticated";
+  if (authenticated) {
     const response = await fetchAutenticado("/usuario/preferencias/navegacao", {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ aplicativoNavegacao: normalized })
     });
     if (!response.ok) throw new Error("Não foi possível salvar a preferência de navegação na conta.");
-    preference = normalized;
-    activeAccountPreference = true;
+    if (sessionVersion === preferenceSessionVersion && obterEstadoSessao() === "authenticated") {
+      preference = normalized;
+      activeAccountPreference = true;
+      updatePreferenceSelect();
+    }
   } else {
     if (!writeLocalPreference(normalized)) throw new Error("O armazenamento local não está disponível neste navegador.");
-    preference = normalized;
-    activeAccountPreference = false;
+    if (sessionVersion === preferenceSessionVersion && obterEstadoSessao() !== "authenticated") {
+      preference = normalized;
+      activeAccountPreference = false;
+      updatePreferenceSelect();
+    }
   }
-  updatePreferenceSelect();
-  return preference;
+  return normalized;
 }
 
 function ensureDialog() {
@@ -78,7 +113,7 @@ function ensureDialog() {
     currentDestination = null;
     const target = returnFocus;
     returnFocus = null;
-    target?.focus?.();
+    if (target?.isConnected && target !== document.body) target.focus?.();
   });
   dialog.addEventListener("keydown", event => {
     if (event.key === "Escape") {
@@ -90,10 +125,13 @@ function ensureDialog() {
     if (event.target.name !== "navigation-provider") return;
     document.getElementById("pa-navigation-continue").textContent = `Continuar com ${LABELS[event.target.value]}`;
   });
-  dialog.querySelector("#pa-navigation-continue").addEventListener("click", async () => {
+  const continueButton = dialog.querySelector("#pa-navigation-continue");
+  continueButton.addEventListener("click", async () => {
     const selected = dialog.querySelector('input[name="navigation-provider"]:checked')?.value;
     const feedback = dialog.querySelector(".pa-navigation-feedback");
-    if (!selected || (selected === "UBER" && !UBER_CLIENT_ID)) return;
+    if (!selected || (selected === "UBER" && !UBER_CLIENT_ID) || navigationConfirmationInProgress) return;
+    navigationConfirmationInProgress = true;
+    continueButton.disabled = true;
     try {
       const href = buildNavigationUrl(selected, currentDestination, { uberClientId: UBER_CLIENT_ID });
       const link = document.createElement("a");
@@ -102,50 +140,76 @@ function ensureDialog() {
       if (dialog.querySelector("#pa-navigation-remember").checked) await saveNavigationPreference(selected);
       dialog.close("continue");
     } catch (error) { feedback.textContent = error.message || "Não foi possível abrir esse aplicativo."; }
+    finally {
+      navigationConfirmationInProgress = false;
+      continueButton.disabled = false;
+    }
   });
   return dialog;
 }
 
 export async function openNavigation(destination, trigger, { chooseAnother = false } = {}) {
-  const normalized = validateNavigationDestination(destination);
-  currentDestination = { ...destination, latitude: normalized.coords?.latitude, longitude: normalized.coords?.longitude };
-  let accountPreferenceNotLoaded = false;
-  if (obterEstadoSessao() === "authenticated" && !activeAccountPreference) {
-    await loadAccountPreference();
-    accountPreferenceNotLoaded = true;
-  }
-  const selected = preference || readLocalPreference();
-  if (accountPreferenceNotLoaded) chooseAnother = true;
-  if (selected !== "ALWAYS_ASK" && !chooseAnother) {
-    if (selected === "UBER" && (!UBER_CLIENT_ID || !normalized.coords)) {
-      chooseAnother = true;
+  if (navigationOpening || dialog?.open) return false;
+  navigationOpening = true;
+  try {
+    let normalized;
+    try {
+      normalized = validateNavigationDestination(destination);
+    } catch (error) {
+      notificarToast(error.message || "O destino não é válido para navegação.", { tipo: "aviso" });
+      return false;
     }
-    if (!chooseAnother) {
-      const href = buildNavigationUrl(selected, currentDestination, { uberClientId: UBER_CLIENT_ID });
-      const link = document.createElement("a"); link.href = href; link.target = "_blank"; link.rel = "noopener noreferrer"; link.referrerPolicy = "no-referrer"; link.click();
-      return true;
+
+    currentDestination = { ...destination, latitude: normalized.coords?.latitude, longitude: normalized.coords?.longitude };
+    let accountPreferenceNotLoaded = false;
+    if (obterEstadoSessao() === "authenticated" && !activeAccountPreference) {
+      await loadAccountPreference();
+      accountPreferenceNotLoaded = true;
     }
+
+    const selected = preference || readLocalPreference();
+    if (accountPreferenceNotLoaded) chooseAnother = true;
+    if (selected !== "ALWAYS_ASK" && !chooseAnother) {
+      if (selected === "UBER" && (!UBER_CLIENT_ID || !normalized.coords)) {
+        chooseAnother = true;
+      }
+      if (!chooseAnother) {
+        const href = buildNavigationUrl(selected, currentDestination, { uberClientId: UBER_CLIENT_ID });
+        const link = document.createElement("a");
+        link.href = href;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        link.referrerPolicy = "no-referrer";
+        link.click();
+        return true;
+      }
+    }
+    returnFocus = trigger || document.activeElement;
+    const modal = ensureDialog();
+    const preferredRadio = modal.querySelector(`input[name="navigation-provider"][value="${selected === "ALWAYS_ASK" ? "GOOGLE_MAPS" : selected}"]`);
+    const uberRadio = modal.querySelector('input[name="navigation-provider"][value="UBER"]');
+    const uberUnavailableReason = !UBER_CLIENT_ID
+      ? "Integração indisponível até configurar o Client ID oficial."
+      : !normalized.coords ? "O Uber exige coordenadas verificadas para definir o destino; este local só tem endereço público." : "";
+    uberRadio.disabled = Boolean(uberUnavailableReason);
+    modal.querySelector('[data-provider-option="UBER"] small').textContent = `${DESCRIPTIONS.UBER}${uberUnavailableReason ? ` ${uberUnavailableReason}` : ""}`;
+    if (preferredRadio && !preferredRadio.disabled) preferredRadio.checked = true;
+    if (modal.querySelector('input[name="navigation-provider"]:checked')?.disabled) {
+      modal.querySelector('input[name="navigation-provider"][value="GOOGLE_MAPS"]').checked = true;
+    }
+    modal.querySelector("#pa-navigation-continue").textContent = `Continuar com ${LABELS[modal.querySelector('input[name="navigation-provider"]:checked').value]}`;
+    modal.querySelector("#pa-navigation-remember").checked = false;
+    modal.querySelector(".pa-navigation-feedback").textContent = "";
+    if (selected === "UBER" && uberUnavailableReason) modal.querySelector(".pa-navigation-feedback").textContent = `Uber não está disponível para este destino: ${uberUnavailableReason}`;
+    modal.showModal();
+    modal.querySelector('input[name="navigation-provider"]:checked')?.focus();
+    return true;
+  } catch (error) {
+    notificarToast(error.message || "Não foi possível iniciar a navegação.", { tipo: "erro" });
+    return false;
+  } finally {
+    navigationOpening = false;
   }
-  returnFocus = trigger || document.activeElement;
-  const modal = ensureDialog();
-  const preferredRadio = modal.querySelector(`input[name="navigation-provider"][value="${selected === "ALWAYS_ASK" ? "GOOGLE_MAPS" : selected}"]`);
-  const uberRadio = modal.querySelector('input[name="navigation-provider"][value="UBER"]');
-  const uberUnavailableReason = !UBER_CLIENT_ID
-    ? "Integração indisponível até configurar o Client ID oficial."
-    : !normalized.coords ? "O Uber exige coordenadas verificadas para definir o destino; este local só tem endereço público." : "";
-  uberRadio.disabled = Boolean(uberUnavailableReason);
-  modal.querySelector('[data-provider-option="UBER"] small').textContent = `${DESCRIPTIONS.UBER}${uberUnavailableReason ? ` ${uberUnavailableReason}` : ""}`;
-  if (preferredRadio && !preferredRadio.disabled) preferredRadio.checked = true;
-  if (modal.querySelector('input[name="navigation-provider"]:checked')?.disabled) {
-    modal.querySelector('input[name="navigation-provider"][value="GOOGLE_MAPS"]').checked = true;
-  }
-  modal.querySelector("#pa-navigation-continue").textContent = `Continuar com ${LABELS[modal.querySelector('input[name="navigation-provider"]:checked').value]}`;
-  modal.querySelector("#pa-navigation-remember").checked = false;
-  modal.querySelector(".pa-navigation-feedback").textContent = "";
-  if (selected === "UBER" && uberUnavailableReason) modal.querySelector(".pa-navigation-feedback").textContent = `Uber não está disponível para este destino: ${uberUnavailableReason}`;
-  modal.showModal();
-  modal.querySelector('input[name="navigation-provider"]:checked')?.focus();
-  return true;
 }
 
 export function createNavigationButton(destination, label = "Como chegar") {
@@ -167,6 +231,13 @@ function updatePreferenceSelect() {
   if (select) select.value = preference;
 }
 
+function setPreferenceSettingsLoading(loading) {
+  const select = document.getElementById("pa-navigation-preference");
+  const save = document.getElementById("pa-navigation-save");
+  if (select) select.disabled = loading;
+  if (save) save.disabled = loading;
+}
+
 function initializePreferenceSettings() {
   const select = document.getElementById("pa-navigation-preference");
   const save = document.getElementById("pa-navigation-save");
@@ -178,8 +249,13 @@ function initializePreferenceSettings() {
     uberPreferenceOption.disabled = !UBER_CLIENT_ID;
     uberPreferenceOption.textContent = UBER_CLIENT_ID ? "Uber" : "Uber (integração não configurada)";
   }
-  select.value = readLocalPreference();
-  if (obterEstadoSessao() === "authenticated") void loadAccountPreference();
+  select.value = preference;
+  if (obterEstadoSessao() === "authenticated" && !activeAccountPreference) {
+    setPreferenceSettingsLoading(true);
+    void loadAccountPreference().finally(() => {
+      if (obterEstadoSessao() === "authenticated") setPreferenceSettingsLoading(false);
+    });
+  }
   save.addEventListener("click", async () => {
     save.disabled = true;
     try {
@@ -190,10 +266,39 @@ function initializePreferenceSettings() {
   });
 }
 
-window.addEventListener("portoajuda:sessao-autenticada", () => { activeAccountPreference = false; void loadAccountPreference(); });
-window.addEventListener("portoajuda:sessao-anonima", () => { activeAccountPreference = false; preference = readLocalPreference(); updatePreferenceSelect(); });
-window.addEventListener("storage", event => {
-  if (event.key === NAVIGATION_PREFERENCE_KEY && !activeAccountPreference) preference = readLocalPreference();
+window.addEventListener("portoajuda:sessao-autenticada", () => {
+  preferenceSessionVersion += 1;
+  activeAccountPreference = false;
+  accountPreferenceRequest = null;
+  setPreferenceSettingsLoading(true);
+  void loadAccountPreference().finally(() => {
+    if (obterEstadoSessao() === "authenticated") setPreferenceSettingsLoading(false);
+  });
 });
-window.addEventListener("DOMContentLoaded", initializePreferenceSettings, { once: true });
-if (obterEstadoSessao() === "authenticated") void loadAccountPreference();
+window.addEventListener("portoajuda:sessao-anonima", () => {
+  preferenceSessionVersion += 1;
+  activeAccountPreference = false;
+  accountPreferenceRequest = null;
+  preference = readLocalPreference();
+  setPreferenceSettingsLoading(false);
+  updatePreferenceSelect();
+});
+window.addEventListener("storage", event => {
+  if (event.key === NAVIGATION_PREFERENCE_KEY
+      && obterEstadoSessao() !== "authenticated"
+      && !activeAccountPreference) {
+    preference = readLocalPreference();
+  }
+});
+function initializeNavigationPreferences() {
+  initializePreferenceSettings();
+  if (obterEstadoSessao() === "authenticated" && !activeAccountPreference) {
+    void loadAccountPreference();
+  }
+}
+
+if (document.readyState === "loading") {
+  window.addEventListener("DOMContentLoaded", initializeNavigationPreferences, { once: true });
+} else {
+  initializeNavigationPreferences();
+}

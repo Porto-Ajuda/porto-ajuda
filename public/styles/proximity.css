@@ -1080,7 +1080,8 @@ body {
     outline: 2px solid var(--gold-light);
     outline-offset: 3px;
     border-radius: 4px;
-}.btn-maps,
+}
+.btn-maps,
 .btn-perfil {
     display: flex;
     align-items: center;
@@ -1109,12 +1110,28 @@ body {
         border-color 0.2s ease;
 }
 
+.btn-maps {
+    font-family: inherit;
+    cursor: pointer;
+}
+
+.btn-maps:focus-visible {
+    outline: 3px solid var(--gold-light);
+    outline-offset: 3px;
+}
+
+.btn-maps:disabled {
+    cursor: not-allowed;
+    opacity: 0.65;
+}
+
 .btn-maps:hover,
 .btn-perfil:hover {
     background: #4b3288;
     border-color: rgba(255, 215, 140, 0.35);
     transform: translateY(-2px);
-}#painel-detalhe {
+}
+#painel-detalhe {
     padding-bottom: 85px;
     box-sizing: border-box;
 }
@@ -1123,15 +1140,6 @@ body {
     position: relative;
     z-index: 2;
 }
-/* Mensagem de endereço copiado */
-.msg-copiado {
-    min-height: 18px;
-    margin-top: 6px;
-
-    color: var(--gold-light);
-    font-size: 0.75rem;
-}
-
 /* Botão copiar endereço */
 #btn-copiar {
     flex: none;
@@ -1172,8 +1180,7 @@ body.alto-contraste #painel-detalhe {
 
 body.alto-contraste #painel-detalhe h2,
 body.alto-contraste #painel-detalhe h3,
-body.alto-contraste #detalhe-sub,
-body.alto-contraste .msg-copiado {
+body.alto-contraste #detalhe-sub {
     color: #ff0;
 }
 
