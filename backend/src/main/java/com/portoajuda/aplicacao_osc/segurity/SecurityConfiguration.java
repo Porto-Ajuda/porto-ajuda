@@ -15,6 +15,7 @@ import org.springframework.security.web.authentication.HttpStatusEntryPoint;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
+import org.springframework.web.cors.CorsConfigurationSource;
 
 import lombok.RequiredArgsConstructor;
 
@@ -45,6 +46,7 @@ public class SecurityConfiguration {
         @Bean
         public SecurityFilterChain filterChain(
                         HttpSecurity http,
+                        CorsConfigurationSource corsConfigurationSource,
                         @Value("${app.cookies.secure:true}") boolean secureCookies)
                         throws Exception {
 
@@ -62,8 +64,7 @@ public class SecurityConfiguration {
                                                                 new CsrfTokenRequestAttributeHandler())
                                                 .ignoringRequestMatchers("/stripe/campaign-webhook", "/stripe/donation-webhook"))
 
-                                .cors(cors -> {
-                                })
+                                .cors(cors -> cors.configurationSource(corsConfigurationSource))
 
                                 .headers(headers -> headers
                                                 .frameOptions(frame -> frame.sameOrigin()))

@@ -32,6 +32,7 @@ public class CorsConfig {
                                 "DELETE", "OPTIONS"));
 
                 config.setAllowedHeaders(List.of(
+                                "Accept",
                                 "Content-Type",
                                 "Authorization",
                                 "X-XSRF-TOKEN",
