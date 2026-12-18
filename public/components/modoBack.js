@@ -20,7 +20,7 @@ export function getAPI_URL() {
         hostname === "127.0.0.1"
     )
         ? "http://localhost:8080"
-        : "https://porto-ajuda-production-1f6587ff.up.railway.app";
+        : "https://api.portoajuda.com.br";
 
     console.log("========================================");
     console.log("VERIFICAÇÃO DO BACKEND");
