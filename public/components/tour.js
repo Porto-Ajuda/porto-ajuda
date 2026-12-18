@@ -1,6 +1,24 @@
-import { getAPI_URL } from "./modoBack.js";
-
-const API_URL = await getAPI_URL();
+import {
+    TOUR_PROGRESS_KEY,
+    clearTourProgress,
+    createTourProgress,
+    getNextTourRoute,
+    getPreviousTourRoute,
+    getTourRouteIndex,
+    identifyTourPage,
+    loadTourProgress,
+    reconcileTourProgress,
+    saveTourProgress
+} from "./tour-routing-logic.js";
+import {
+    TOUR_STEP_MODE,
+    getTourStepIdentity,
+    getTourStepMode,
+    getTourShieldLayout,
+    getTourTooltipPlacement,
+    isTourTargetVisible,
+    resolveTourSteps
+} from "./tour-engine-logic.js";
 
 /* =========================================================
    PORTO AJUDA
@@ -19,9 +37,17 @@ const API_URL = await getAPI_URL();
     let etapaAtual = 0;
     let etapasAtuais = [];
     let elementoAtual = null;
+    let focoAnterior = null;
+    let restaurarTabindexAlvo = null;
+    let renderEtapaId = 0;
+    let targetResolutionController = null;
+    let pageTargetWaitUntil = 0;
+    let caixaInformacional = true;
+    let tourLayoutObserver = null;
+    let alvoObservado = null;
+    let restaurarMargensRolagem = null;
+    let containersRolagemTour = [];
 
-    let resizeTimer = null;
-    let scrollTimer = null;
 
 
     /* =====================================================
@@ -38,6 +64,8 @@ const API_URL = await getAPI_URL();
 
             {
                 seletor: ".section-ongs",
+                prepararSeletor: "#botao-abrir-ongs",
+                destaqueSeletor: ".titulo-ongs",
                 titulo: "Encontre organizações",
                 texto:
                     "Nesta área você encontra organizações e serviços disponíveis na sua região."
@@ -45,6 +73,8 @@ const API_URL = await getAPI_URL();
 
             {
                 seletor: ".barra-pesquisa",
+                prepararSeletor: "#botao-abrir-ongs",
+                modo: "interativo",
                 titulo: "Pesquise uma organização",
                 texto:
                     "Digite o nome ou parte do nome de uma organização para encontrá-la rapidamente."
@@ -52,6 +82,8 @@ const API_URL = await getAPI_URL();
 
             {
                 seletor: ".filtros",
+                prepararSeletor: "#botao-abrir-ongs",
+                modo: "interativo",
                 titulo: "Filtre por categoria",
                 texto:
                     "Use os filtros para encontrar organizações de acordo com a área de atuação."
@@ -59,6 +91,8 @@ const API_URL = await getAPI_URL();
 
             {
                 seletor: "#map",
+                destaqueSeletor: ".leaflet-marker-icon",
+                modo: "interativo",
                 titulo: "Explore o mapa",
                 texto:
                     "O mapa mostra onde as organizações estão localizadas. Você pode navegar, aproximar e selecionar os marcadores."
@@ -82,20 +116,23 @@ const API_URL = await getAPI_URL();
 
             {
                 seletor: ".hero",
+                destaqueSeletor: ".hero h1",
                 titulo: "Bem-vindo ao Porto Ajuda",
                 texto:
                     "Esta é a página inicial. Aqui você encontra os principais caminhos para descobrir organizações, campanhas, voluntariados e formas de ajudar."
             },
 
             {
-                seletor: ".search-box",
-                titulo: "Encontre o que procura",
+                seletor: ".navbar",
+                destaqueSeletor: ".navbar",
+                titulo: "Navegue pelo site",
                 texto:
-                    "Use a pesquisa e os filtros de tema e região para encontrar conteúdos relacionados ao tipo de ajuda que você procura."
+                    "O menu reúne os caminhos principais: conhecer o projeto, encontrar iniciativas e organizações ou apoiar o Porto Ajuda."
             },
 
             {
                 seletor: "#cards-osc",
+                destaqueSeletor: "#titulo-ongs",
                 titulo: "ONGs em destaque",
                 texto:
                     "Aqui aparecem organizações da sociedade civil que estão em destaque no Porto Ajuda."
@@ -103,6 +140,7 @@ const API_URL = await getAPI_URL();
 
             {
                 seletor: "#cards-voluntariacao",
+                destaqueSeletor: "#titulo-voluntariado-home",
                 titulo: "Voluntariados",
                 texto:
                     "Nesta área você pode encontrar oportunidades de voluntariado e participação em iniciativas."
@@ -110,6 +148,7 @@ const API_URL = await getAPI_URL();
 
             {
                 seletor: "#cards-doacao",
+                destaqueSeletor: "#titulo-doacoes-home",
                 titulo: "Doações",
                 texto:
                     "Aqui ficam iniciativas relacionadas a doações e formas de contribuir."
@@ -126,6 +165,7 @@ const API_URL = await getAPI_URL();
 
             {
                 seletor: ".sobre-hero",
+                destaqueSeletor: ".sobre-titulo",
                 titulo: "Sobre o Porto Ajuda",
                 texto:
                     "Aqui você conhece a proposta e a ideia por trás do Porto Ajuda."
@@ -133,6 +173,7 @@ const API_URL = await getAPI_URL();
 
             {
                 seletor: ".missao-card",
+                destaqueSeletor: ".missao-texto",
                 titulo: "Nossa missão",
                 texto:
                     "Esta seção apresenta a missão da iniciativa e o objetivo de aproximar solidariedade de quem precisa."
@@ -140,6 +181,7 @@ const API_URL = await getAPI_URL();
 
             {
                 seletor: ".pilares",
+                destaqueSeletor: ".pilar h3",
                 titulo: "Nossos pilares",
                 texto:
                     "Os pilares mostram os princípios que orientam a atuação do Porto Ajuda."
@@ -147,6 +189,7 @@ const API_URL = await getAPI_URL();
 
             {
                 seletor: ".citacao",
+                destaqueSeletor: ".citacao blockquote",
                 titulo: "Uma ideia que resume a iniciativa",
                 texto:
                     "A página termina reforçando a ideia de que pequenas ações podem gerar impacto quando realizadas coletivamente."
@@ -163,6 +206,7 @@ const API_URL = await getAPI_URL();
 
             {
                 seletor: ".painel-perfil",
+                destaqueSeletor: "#perfil-nome",
                 titulo: "Seu perfil",
                 texto:
                     "Aqui ficam suas principais informações pessoais e os dados associados à sua conta."
@@ -207,6 +251,7 @@ const API_URL = await getAPI_URL();
 
             {
                 seletor: ".catalogo-heading",
+                destaqueSeletor: "#catalogo-titulo",
                 titulo: "Explorar ONGs",
                 texto:
                     "Conheça as organizações disponíveis no catálogo."
@@ -214,6 +259,8 @@ const API_URL = await getAPI_URL();
 
             {
                 seletor: "#catalogo-filtros",
+                destaqueSeletor: "#catalogo-termo",
+                modo: "interativo",
                 titulo: "Busca e filtros",
                 texto:
                     "Pesquise e refine os resultados para encontrar o que procura."
@@ -237,23 +284,24 @@ const API_URL = await getAPI_URL();
 
             {
                 seletor: ".infos-ong",
+                destaqueSeletor: "#nome-ong",
                 titulo: "Informações da organização",
                 texto:
                     "Aqui você encontra as principais informações sobre esta organização."
             },
 
             {
-                seletor: "#descricao-ong",
+                seletor: "#sobre-texto",
                 titulo: "Sobre a organização",
                 texto:
                     "Nesta área é apresentada a descrição e a finalidade da organização."
             },
 
             {
-                seletor: "#servicos-lista",
-                titulo: "Serviços oferecidos",
+                seletor: "#contatos-lista",
+                titulo: "Canais de contato",
                 texto:
-                    "Veja quais serviços ou formas de atendimento estão disponíveis."
+                    "Confira os canais públicos que a organização escolheu divulgar. Quando não houver contatos cadastrados, o perfil informa isso sem expor dados privados."
             },
 
             {
@@ -264,10 +312,10 @@ const API_URL = await getAPI_URL();
             },
 
             {
-                seletor: "#Doacao",
-                titulo: "Apoie esta organização",
+                seletor: "#compartilhar",
+                titulo: "Compartilhe ou apoie a organização",
                 texto:
-                    "Quando disponível, esta área apresenta opções para contribuir diretamente com a organização."
+                    "Compartilhe o perfil por este botão. Se a organização estiver habilitada para receber pagamentos pela Stripe, uma opção de doação direta aparece separadamente; campanhas e vaquinhas ficam em sua própria aba."
             }
 
         ],
@@ -280,7 +328,8 @@ const API_URL = await getAPI_URL();
         cadastro: [
 
             {
-                seletor: "#frame",
+                seletor: ".panel-login",
+                destaqueSeletor: "#titulo-login",
                 titulo: "Entre ou crie sua conta",
                 texto:
                     "Nesta tela você pode entrar em uma conta existente ou iniciar um novo cadastro."
@@ -288,6 +337,7 @@ const API_URL = await getAPI_URL();
 
             {
                 seletor: "#goCad",
+                modo: "interativo",
                 titulo: "Criar uma conta",
                 texto:
                     "Use esta opção para acessar o formulário de cadastro."
@@ -295,30 +345,36 @@ const API_URL = await getAPI_URL();
 
             {
                 seletor: "#form-cadastro",
-                titulo: "Preencha seus dados",
+                prepararSeletor: "#goCad",
+                destaqueSeletor: "#titulo-cadastro",
+                titulo: "Cadastro de pessoa usuária",
                 texto:
                     "O cadastro é dividido em etapas para facilitar o preenchimento das informações."
             },
 
             {
                 seletor: "#nextBtn",
-                titulo: "Avance pelas etapas",
+                titulo: "Avance após preencher cada etapa",
                 texto:
                     "Depois de preencher uma etapa, use este botão para continuar."
             },
 
             {
-                seletor: "#senha-texto",
-                titulo: "Crie uma senha segura",
+                seletor: ".panel-cadastro",
+                destaqueSeletor: "#titulo-cadastro",
+                id: "cadastro-senha-regras",
+                titulo: "Senha e validações",
                 texto:
-                    "A senha possui requisitos de segurança que são verificados enquanto você digita."
+                    "As regras da senha aparecem na etapa correspondente depois que você preencher os campos obrigatórios anteriores. O tour não preenche dados nem avança formulários por você."
             },
 
             {
-                seletor: "#check-termos",
-                titulo: "Termos e privacidade",
+                seletor: ".panel-cadastro",
+                destaqueSeletor: "#titulo-cadastro",
+                id: "cadastro-termos-privacidade",
+                titulo: "Termos e privacidade no cadastro",
                 texto:
-                    "Antes de concluir o cadastro, leia e confirme os Termos de Uso e a Política de Privacidade."
+                    "Na última etapa, leia e aceite separadamente os Termos de Uso e a Política de Privacidade. Esses controles aparecem quando você chega a essa etapa; o tour não aceita os termos nem envia o cadastro."
             }
 
         ],
@@ -332,23 +388,26 @@ const API_URL = await getAPI_URL();
 
             {
                 seletor: ".introducao_jornal",
-                titulo: "Campanhas sociais",
+                destaqueSeletor: ".introducao_jornal h1",
+                titulo: "Notícias sociais",
                 texto:
-                    "Aqui você encontra campanhas e iniciativas sociais recentes."
+                    "Aqui você encontra notícias sobre iniciativas sociais, com a publicação original, sua origem e a data para consultar informações recentes."
             },
 
             {
                 seletor: ".noticias",
+                destaqueSeletor: "#noticias-sociais-status",
                 titulo: "Conheça as iniciativas",
                 texto:
-                    "Cada cartão apresenta uma iniciativa, campanha ou ação que pode ser relevante para a comunidade."
+                    "A lista mostra títulos, resumos, origem e data. Use os controles abaixo dos cartões para avançar pelo histórico disponível."
             },
 
             {
                 seletor: ".noticia",
-                titulo: "Leia uma campanha",
+                destaqueSeletor: ".noticia .manchete",
+                titulo: "Leia uma notícia",
                 texto:
-                    "Selecione uma notícia para conhecer os detalhes da iniciativa."
+                    "Abra os detalhes para ler o resumo disponível e, se quiser, continue na publicação original. A página não reproduz automaticamente o artigo completo."
             }
 
         ],
@@ -361,7 +420,8 @@ const API_URL = await getAPI_URL();
         contato: [
 
             {
-                seletor: ".corpo",
+                seletor: ".contato-introducao",
+                destaqueSeletor: "#titulo-contato",
                 titulo: "Entre em contato",
                 texto:
                     "Use este formulário para enviar uma mensagem para a equipe do Porto Ajuda."
@@ -405,12 +465,14 @@ const API_URL = await getAPI_URL();
         apoie: [
             {
                 seletor: ".primeira_tela",
+                destaqueSeletor: ".titulo_principal",
                 titulo: "Apoie o Porto Ajuda",
                 texto: "Nesta página você encontra formas de contribuir para manter o projeto funcionando."
             },
 
             {
                 seletor: ".valores_site",
+                destaqueSeletor: ".titulo_transparencia",
                 titulo: "Transparência",
                 texto: "Nesta seção você pode entender como os recursos ajudam a manter a infraestrutura do Porto Ajuda."
             },
@@ -418,26 +480,34 @@ const API_URL = await getAPI_URL();
             {
                 seletor: ".opcoes_pagamento",
                 titulo: "Escolha o valor",
-                texto: "Você pode escolher um dos valores sugeridos ou informar outro valor. Vamos gerar um Pix de exemplo para você ver como funciona.",
+                texto: "A página oferece valores sugeridos e a opção de informar outro valor. Durante o tour, esses controles ficam protegidos: ele não escolhe quantias nem cria cobranças.",
             },
 
             {
-                seletor: "#resultado-pix",
-                titulo: "Pagamento via Pix",
-                texto: "Depois de escolher o valor, o Porto Ajuda apresenta aqui o QR Code e as informações necessárias para realizar o pagamento.",
-                acao: "gerarPixDemo"
+                seletor: ".area_pagamento",
+                destaqueSeletor: ".opcoes_pagamento",
+                demonstrarPix: true,
+                id: "apoie-qr-demonstrativo",
+                titulo: "Demonstração visual do QR Code",
+                texto: "Este QR Code contém apenas um texto de demonstração, não é um Pix e não pode ser pago. Na página real, o QR de pagamento só aparece após uma escolha deliberada de valor. O tour não gera nem inicia uma doação.",
             },
 
             {
-                seletor: "#copiar-chave",
-                titulo: "Copiar chave Pix",
-                texto: "Use este botão para copiar a chave Pix sem precisar digitá-la manualmente."
+                seletor: ".area_pagamento",
+                destaqueSeletor: ".opcoes_pagamento",
+                demonstrarPix: true,
+                id: "apoie-chave-pix",
+                titulo: "Chave Pix na página real",
+                texto: "Na área real de doação existe a opção de copiar a chave institucional. Para manter esta apresentação segura, o botão demonstrativo copia somente o texto não pagável mostrado aqui."
             },
 
             {
-                seletor: "#copiar-pix",
-                titulo: "Pix copia e cola",
-                texto: "Você também pode copiar o código Pix completo e utilizá-lo no aplicativo do seu banco."
+                seletor: ".area_pagamento",
+                destaqueSeletor: ".opcoes_pagamento",
+                demonstrarPix: true,
+                id: "apoie-copia-cola",
+                titulo: "Pix copia e cola na página real",
+                texto: "Depois de escolher o valor na página real, também é possível copiar o código Pix completo. Esta demonstração não contém nem copia um código de pagamento."
             },
 
             {
@@ -449,46 +519,13 @@ const API_URL = await getAPI_URL();
 
     };
 
-    const s = [
-
-
-        { pagina: "home", url: "Porto-Ajuda.html" },
-        { pagina: "sobre", url: "sobre.html" },
-        { pagina: "iniciativas", url: "iniciativas.html" },
-        { pagina: "apoie", url: "apoie.html" },
-        { pagina: "mapa", url: "proximity.html" },
-        { pagina: "catalogo", url: "catalogo.html" }
-    ];
-
-    const SEQUENCIA_TOUR_COMPLETO = API_URL === "http://localhost:8080"
-        ? [
-            { pagina: "home", url: "/" },
-            { pagina: "sobre", url: "/sobre" },
-            { pagina: "iniciativas", url: "/iniciativas" },
-            { pagina: "apoie", url: "/apoie" },
-            { pagina: "mapa", url: "/proximidade" },
-            { pagina: "catalogo", url: "/catalogo" }
-        ]
-        : [
-            { pagina: "home", url: "Porto-Ajuda.html" },
-            { pagina: "sobre", url: "sobre.html" },
-            { pagina: "iniciativas", url: "iniciativas.html" },
-            { pagina: "apoie", url: "apoie.html" },
-            { pagina: "mapa", url: "proximity.html" },
-            { pagina: "catalogo", url: "catalogo.html" }
-        ];
-
-    const CHAVE_TOUR_COMPLETO =
-        "portoAjudaTourCompleto";
-
     function salvarEstadoTourCompleto(estado) {
 
         try {
 
-            sessionStorage.setItem(
-                CHAVE_TOUR_COMPLETO,
-                JSON.stringify(estado)
-            );
+            if (!saveTourProgress(sessionStorage, estado, TOUR_PROGRESS_KEY)) {
+                console.warn("Tour: não foi possível salvar o progresso.");
+            }
 
         } catch (erro) {
 
@@ -506,14 +543,7 @@ const API_URL = await getAPI_URL();
 
         try {
 
-            const bruto =
-                sessionStorage.getItem(
-                    CHAVE_TOUR_COMPLETO
-                );
-
-            return bruto ?
-                JSON.parse(bruto) :
-                null;
+            return loadTourProgress(sessionStorage, TOUR_PROGRESS_KEY);
 
         } catch (erro) {
 
@@ -528,9 +558,7 @@ const API_URL = await getAPI_URL();
 
         try {
 
-            sessionStorage.removeItem(
-                CHAVE_TOUR_COMPLETO
-            );
+            clearTourProgress(sessionStorage, TOUR_PROGRESS_KEY);
 
         } catch (erro) {
 
@@ -544,81 +572,10 @@ const API_URL = await getAPI_URL();
     ===================================================== */
 
     function identificarPagina() {
-
-        const path = window.location.pathname.toLowerCase();
-
-        if (
-            document.querySelector("#map") ||
-            path.includes("proximity")
-        ) {
-            return "mapa";
-        }
-
-        if (
-            document.querySelector(".primeira_tela") ||
-            path.includes("apoie")
-        ) {
-            return "apoie";
-        }
-
-        if (
-            document.querySelector("#form-contato") ||
-            path.includes("contato")
-        ) {
-            return "contato";
-        }
-
-        if (
-            document.querySelector(".noticias") &&
-            document.querySelector(".manchete")
-        ) {
-            return "iniciativas";
-        }
-
-        if (
-            document.querySelector("#form-cadastro") ||
-            document.querySelector("#frame")
-        ) {
-            return "cadastro";
-        }
-
-        if (
-            document.querySelector(".painel-perfil") ||
-            document.querySelector("#titulo-perfil")
-        ) {
-            return "perfil";
-        }
-
-        if (
-            document.querySelector(".infos-ong") ||
-            document.querySelector("#descricao-ong")
-        ) {
-            return "ongPerfil";
-        }
-
-        if (
-            document.querySelector(".catalogo-shell") ||
-            path.includes("catalogo")
-        ) {
-            return "catalogo";
-        }
-
-        if (
-            document.querySelector(".sobre-hero") ||
-            document.querySelector(".missao-card")
-        ) {
-            return "sobre";
-        }
-
-        if (
-            document.querySelector(".hero") ||
-            document.querySelector("#cards-osc") ||
-            document.querySelector("#cards-doacao")
-        ) {
-            return "home";
-        }
-
-        return null;
+        return identifyTourPage(
+            window.location.pathname,
+            seletor => Boolean(document.querySelector(seletor))
+        );
     }
 
 
@@ -634,11 +591,7 @@ const API_URL = await getAPI_URL();
             return [];
         }
 
-        return TOURS[pagina].filter(etapa => {
-
-            return document.querySelector(etapa.seletor);
-
-        });
+        return TOURS[pagina];
 
     }
 
@@ -653,23 +606,31 @@ const API_URL = await getAPI_URL();
             return;
         }
 
-        etapasAtuais = obterEtapas();
+        const etapas = obterEtapas();
 
-        if (!etapasAtuais.length) {
+        if (!etapas.length) {
 
             console.warn(
                 "Porto Ajuda: nenhuma etapa disponível para esta página."
             );
 
-            avancarTourCompletoSemEtapas();
-
             return;
         }
 
-        etapaAtual =
-            opcoes.comecarNaUltimaEtapa ?
-                etapasAtuais.length - 1 :
-                0;
+        focoAnterior = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+        etapasAtuais = etapas.map(step => ({
+            ...step,
+            _tourIdentity: getTourStepIdentity(step),
+            _tourTarget: null
+        }));
+        pageTargetWaitUntil = Date.now() + 11000;
+
+        const etapaSolicitada = opcoes.etapaInicial ?? (opcoes.comecarNaUltimaEtapa ? "last" : 0);
+        etapaAtual = etapaSolicitada === "last"
+            ? etapasAtuais.length - 1
+            : typeof etapaSolicitada === "string" && etapasAtuais.some(etapa => etapa._tourIdentity === etapaSolicitada)
+                ? etapasAtuais.findIndex(etapa => etapa._tourIdentity === etapaSolicitada)
+                : Math.max(0, Math.min(Number(etapaSolicitada) || 0, etapasAtuais.length - 1));
 
         criarInterface();
 
@@ -687,60 +648,19 @@ const API_URL = await getAPI_URL();
         const pagina =
             identificarPagina();
 
-        const indice =
-            SEQUENCIA_TOUR_COMPLETO.findIndex(
-                item => item.pagina === pagina
-            );
+        const indice = getTourRouteIndex(pagina);
 
         if (indice === -1) {
-
+            limparEstadoTourCompleto();
             iniciarTour();
-
             return;
-
         }
 
-        salvarEstadoTourCompleto({
-            ativo: true,
-            indice
-        });
+        salvarEstadoTourCompleto(createTourProgress(indice, 0));
 
         iniciarTour();
 
     }
-
-    function avancarTourCompletoSemEtapas() {
-
-        const estado =
-            lerEstadoTourCompleto();
-
-        if (!estado || !estado.ativo) {
-            return;
-        }
-
-        const proxima =
-            SEQUENCIA_TOUR_COMPLETO[
-            estado.indice + 1
-            ];
-
-        if (!proxima) {
-
-            limparEstadoTourCompleto();
-
-            return;
-
-        }
-
-        salvarEstadoTourCompleto({
-            ativo: true,
-            indice: estado.indice + 1
-        });
-
-        window.location.href =
-            proxima.url;
-
-    }
-
 
     /* =====================================================
        CRIAR INTERFACE
@@ -752,6 +672,7 @@ const API_URL = await getAPI_URL();
             document.createElement("div");
 
         overlay.id = "tour-overlay";
+        overlay.setAttribute("data-tour-mode", "informativo");
 
         overlay.setAttribute(
             "aria-label",
@@ -759,6 +680,12 @@ const API_URL = await getAPI_URL();
         );
 
         overlay.innerHTML = `
+
+            <div class="tour-escudo tour-escudo-topo" data-tour-shield="top" aria-hidden="true"></div>
+            <div class="tour-escudo tour-escudo-esquerda" data-tour-shield="left" aria-hidden="true"></div>
+            <div class="tour-escudo tour-escudo-direita" data-tour-shield="right" aria-hidden="true"></div>
+            <div class="tour-escudo tour-escudo-base" data-tour-shield="bottom" aria-hidden="true"></div>
+            <div class="tour-escudo tour-escudo-alvo" data-tour-shield="target" aria-hidden="true"></div>
 
             <div
                 id="tour-destaque"
@@ -769,7 +696,9 @@ const API_URL = await getAPI_URL();
                 id="tour-caixa"
                 role="dialog"
                 aria-modal="true"
-                aria-labelledby="tour-titulo">
+                aria-labelledby="tour-titulo"
+                aria-describedby="tour-texto"
+                tabindex="-1">
 
                 <div class="tour-topo">
 
@@ -797,7 +726,19 @@ const API_URL = await getAPI_URL();
 
                     <h2 id="tour-titulo"></h2>
 
-                    <p id="tour-texto"></p>
+                    <p id="tour-texto" aria-live="polite" aria-atomic="true"></p>
+
+                    <section id="tour-demo-pix" class="tour-demo-pix" role="group" aria-label="Demonstração Pix não pagável" hidden>
+                        <p class="tour-demo-pix__aviso">Demonstração segura — este QR Code não é um Pix e não pode ser pago.</p>
+                        <div id="tour-demo-pix-qrcode" class="tour-demo-pix__qrcode" role="img" aria-label="QR Code com texto de demonstração não pagável"></div>
+                        <p class="tour-demo-pix__instrucoes">Em uma doação real, confira o beneficiário e o valor no aplicativo do banco antes de confirmar. Nenhuma transação acontece durante este tour.</p>
+                        <label for="tour-demo-pix-texto">Texto de exemplo</label>
+                        <div class="tour-demo-pix__linha">
+                            <input id="tour-demo-pix-texto" type="text" readonly value="PORTO-AJUDA-DEMO-NAO-PAGAVEL">
+                            <button id="tour-demo-pix-copiar" type="button">Copiar exemplo</button>
+                        </div>
+                        <p id="tour-demo-pix-status" role="status" aria-live="polite"></p>
+                    </section>
 
                 </div>
 
@@ -852,6 +793,11 @@ const API_URL = await getAPI_URL();
         `;
 
         document.body.appendChild(overlay);
+        document.addEventListener("keydown", tratarTeclasTour, true);
+        document.getElementById("tour-fechar")?.focus({ preventScroll: true });
+        document.getElementById("tour-caixa")?.addEventListener("animationend", atualizarPosicao, { once: true });
+        observarLayoutTour(null);
+        document.getElementById("tour-demo-pix-copiar")?.addEventListener("click", copiarTextoDemoPix);
 
 
         /* BOTÃO FECHAR */
@@ -893,97 +839,15 @@ const API_URL = await getAPI_URL();
                 proximaEtapa
             );
 
-    }
-
-    /* =====================================================
-       EXECUTAR AÇÃO DA ETAPA
-    ===================================================== */
-
-    function executarAcaoEtapa(etapa) {
-
-        if (!etapa || !etapa.acao) {
-            return;
-        }
-
-        if (etapa.acao === "gerarPixDemo") {
-
-            garantirPixGerado();
-
-        }
+        atualizarPosicao();
 
     }
-
-    function garantirPixGerado() {
-
-        const resultado =
-            document.getElementById("resultado-pix");
-
-        const qrcode =
-            document.getElementById("qrcode");
-
-        if (!resultado) {
-
-            console.warn(
-                "Tour: #resultado-pix não encontrado nesta página."
-            );
-
-            return;
-        }
-
-
-        const pixJaGerado =
-            qrcode &&
-            qrcode.children.length > 0;
-
-        if (pixJaGerado) {
-
-            resultado.style.display =
-                "block";
-
-            elementoAtual =
-                resultado;
-
-            setTimeout(() => {
-
-                atualizarPosicao();
-
-            }, 200);
-
-            return;
-
-        }
-
-        const botaoPix =
-            document.querySelector(".valor-pix");
-
-        if (!botaoPix) {
-
-            console.warn(
-                "Tour: nenhum botão .valor-pix encontrado."
-            );
-
-            return;
-        }
-
-        botaoPix.click();
-
-        setTimeout(() => {
-
-            elementoAtual =
-                resultado;
-
-            atualizarPosicao();
-
-        }, 600);
-
-    }
-
 
     /* =====================================================
        MOSTRAR ETAPA
     ===================================================== */
 
-    function mostrarEtapa() {
+    async function mostrarEtapa() {
 
         if (!etapasAtuais.length) {
             finalizarTour();
@@ -993,21 +857,43 @@ const API_URL = await getAPI_URL();
         const etapa =
             etapasAtuais[etapaAtual];
 
-        const elemento =
-            document.querySelector(
-                etapa.seletor
-            );
-
-
-        if (!elemento) {
-
-            proximaEtapa();
-
-            return;
+        const renderId = ++renderEtapaId;
+        document.getElementById("tour-titulo").textContent = etapa.titulo;
+        document.getElementById("tour-texto").textContent = etapa.texto;
+        document.getElementById("tour-contador").textContent = `${etapaAtual + 1} de ${etapasAtuais.length}`;
+        targetResolutionController?.abort();
+        const controller = new AbortController();
+        targetResolutionController = controller;
+        const tempoRestanteCarregamento = Math.max(0, pageTargetWaitUntil - Date.now());
+        let resolvida = await resolveTourSteps([etapa], document, { timeoutMs: tempoRestanteCarregamento, settleMs: 220, signal: controller.signal });
+        if (renderId !== renderEtapaId || !document.getElementById("tour-overlay")) return;
+        if (!resolvida[0]?.target && prepararInterfaceDeEtapa(etapa)) {
+            resolvida = await resolveTourSteps([etapa], document, { timeoutMs: tempoRestanteCarregamento, settleMs: 220, signal: controller.signal });
+            if (renderId !== renderEtapaId || !document.getElementById("tour-overlay")) return;
         }
+        if (targetResolutionController === controller) targetResolutionController = null;
+        etapa._tourTarget = resolvida[0]?.target || null;
+
+        let elemento =
+            isTourTargetVisible(etapa._tourTarget, window) ? etapa._tourTarget : null;
 
 
         elementoAtual = elemento;
+        const modoSolicitado = getTourStepMode(etapa);
+        let modo = elemento && modoSolicitado === TOUR_STEP_MODE.INTERACTIVE
+            ? TOUR_STEP_MODE.INTERACTIVE
+            : TOUR_STEP_MODE.INFORMATIONAL;
+        caixaInformacional = modo !== TOUR_STEP_MODE.INTERACTIVE;
+        observarLayoutTour(elemento);
+        document.getElementById("tour-overlay")?.setAttribute("data-tour-mode", modo);
+        document.getElementById("tour-caixa")?.setAttribute("aria-modal", caixaInformacional ? "true" : "false");
+        setTemporaryTargetTabindex(elemento, modo);
+
+        const estadoSalvo = lerEstadoTourCompleto();
+        const indicePagina = getTourRouteIndex(identificarPagina());
+        if (estadoSalvo?.ativo && estadoSalvo.indice === indicePagina) {
+            salvarEstadoTourCompleto({ ...estadoSalvo, etapa: getTourStepIdentity(etapa) });
+        }
 
 
         /* ================================================
@@ -1027,9 +913,10 @@ const API_URL = await getAPI_URL();
         titulo.textContent =
             etapa.titulo;
 
-        texto.textContent =
-            etapa.texto;
+        texto.textContent = elemento ? etapa.texto : `${etapa.texto} ${mensagemAlvoIndisponivel(etapa)}`;
 
+
+        atualizarDemonstracaoPix(etapa);
 
         /* ================================================
            CONTADOR
@@ -1081,9 +968,7 @@ const API_URL = await getAPI_URL();
         const temProximaPagina =
             !!estadoCompleto &&
             estadoCompleto.ativo &&
-            !!SEQUENCIA_TOUR_COMPLETO[
-            estadoCompleto.indice + 1
-            ];
+            !!getNextTourRoute(estadoCompleto.indice);
 
         voltar.disabled =
             etapaAtual === 0 &&
@@ -1120,39 +1005,178 @@ const API_URL = await getAPI_URL();
         }
 
 
-        /* ================================================
-           ROLAGEM
-        ================================================ */
+        restaurarMargensRolagem?.();
+        restaurarMargensRolagem = null;
+        if (elemento) {
+            restaurarMargensRolagem?.();
+            restaurarMargensRolagem = definirMargensRolagem(elemento, medirAreaSeguraTour(elemento));
+            const compactViewport = window.innerWidth <= 600 || window.innerHeight <= 800;
+            elemento.scrollIntoView({
+                behavior: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+                block: compactViewport ? "start" : "center",
+                inline: "nearest"
+            });
+        }
 
-        elemento.scrollIntoView({
-            behavior: "smooth",
-            block: "center",
-            inline: "nearest"
-        });
-
-        clearTimeout(scrollTimer);
-
-        scrollTimer =
-            setTimeout(() => {
-
-                atualizarPosicao();
-
-                executarAcaoEtapa(etapa);
-
-            }, 400);
+        const scrollController = new AbortController();
+        targetResolutionController = scrollController;
+        if (elemento) await esperarRolagemEstabilizar(elemento, scrollController.signal);
+        if (targetResolutionController === scrollController) targetResolutionController = null;
+        if (renderId !== renderEtapaId || !document.getElementById("tour-overlay")) return;
+        if (elemento && !isTourTargetVisible(elemento, window)) {
+            elemento = null;
+            elementoAtual = null;
+            restaurarMargensRolagem?.();
+            restaurarMargensRolagem = null;
+            caixaInformacional = true;
+            modo = TOUR_STEP_MODE.INFORMATIONAL;
+            setTemporaryTargetTabindex(null, modo);
+            observarLayoutTour(null);
+            document.getElementById("tour-overlay")?.setAttribute("data-tour-mode", modo);
+            document.getElementById("tour-caixa")?.setAttribute("aria-modal", "true");
+            document.getElementById("tour-texto").textContent = `${etapa.texto} ${mensagemAlvoIndisponivel(etapa)}`;
+        }
+        atualizarPosicao();
+        focarEtapa();
 
     }
 
+
+    const TEXTO_PIX_DEMONSTRACAO = "PORTO-AJUDA-DEMO-NAO-PAGAVEL";
+
+    function prepararInterfaceDeEtapa(etapa) {
+        if (!etapa.prepararSeletor) return false;
+        const trigger = document.querySelector(etapa.prepararSeletor);
+        if (!trigger || !isTourTargetVisible(trigger, window) || trigger.disabled) return false;
+        const isHashLink = trigger instanceof HTMLAnchorElement && trigger.getAttribute("href")?.startsWith("#");
+        const isNonSubmittingButton = trigger instanceof HTMLButtonElement && trigger.type === "button";
+        if (!isHashLink && !isNonSubmittingButton) return false;
+        trigger.click();
+        return true;
+    }
+
+    function mensagemAlvoIndisponivel(etapa) {
+        const mapaCarregando = document.querySelector("#tela-carregamento:not(.oculto)");
+        if (mapaCarregando && getComputedStyle(mapaCarregando).display !== "none" && getComputedStyle(mapaCarregando).visibility !== "hidden") {
+            return "O mapa ainda está carregando. Aguarde a lista de organizações terminar de carregar e volte a esta etapa; o tour não inicia buscas nem usa sua localização por conta própria.";
+        }
+        const seletor = etapa.destaqueSeletor || etapa.seletor;
+        const alvo = seletor ? document.querySelector(seletor) : null;
+        const rect = alvo?.getBoundingClientRect?.();
+        if (rect && rect.width > 0 && rect.height > 0 && document.elementsFromPoint) {
+            const stack = document.elementsFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2)
+                .filter(item => !item.closest?.("#tour-overlay"));
+            const bloqueador = stack.find(item => item !== alvo && !alvo.contains(item));
+            const dialogo = bloqueador?.closest?.("dialog[open], [role='dialog'], [aria-modal='true'], #pa-personalization-consent, .pa-personalization-consent");
+            if (dialogo) {
+                const rotulo = `${dialogo.id || ""} ${dialogo.getAttribute("aria-label") || ""} ${dialogo.textContent || ""}`;
+                if (/privacidade|personaliza/i.test(rotulo)) {
+                    return "Um aviso de privacidade está cobrindo este conteúdo. Feche o tour, responda ao aviso e depois reabra o tour; ele não escolhe essa opção por você.";
+                }
+                return "Há uma janela aberta sobre este conteúdo. Feche o tour, conclua essa janela e reabra o tour para continuar.";
+            }
+        }
+        return "Este elemento está indisponível no momento. Você pode continuar ou fechar o tour; nenhuma navegação será iniciada automaticamente.";
+    }
+
+    function atualizarDemonstracaoPix(etapa) {
+        const demo = document.getElementById("tour-demo-pix");
+        const host = document.getElementById("tour-demo-pix-qrcode");
+        if (!demo || !host) return;
+        demo.hidden = etapa.demonstrarPix !== true;
+        if (demo.hidden) {
+            host.replaceChildren();
+            host.dataset.qrGerado = "false";
+            const status = document.getElementById("tour-demo-pix-status");
+            if (status) status.textContent = "";
+            return;
+        }
+        if (host.dataset.qrGerado === "true") return;
+        host.replaceChildren();
+        const GeradorQR = window.QRCode;
+        if (typeof GeradorQR !== "function") {
+            host.textContent = "A prévia do QR Code não está disponível neste navegador.";
+            host.dataset.qrGerado = "false";
+            return;
+        }
+        new GeradorQR(host, {
+            text: TEXTO_PIX_DEMONSTRACAO,
+            width: 144,
+            height: 144,
+            correctLevel: GeradorQR.CorrectLevel?.M
+        });
+        host.dataset.qrGerado = "true";
+    }
+
+    async function copiarTextoDemoPix() {
+        const status = document.getElementById("tour-demo-pix-status");
+        try {
+            await navigator.clipboard.writeText(TEXTO_PIX_DEMONSTRACAO);
+            if (status) status.textContent = "Texto demonstrativo copiado. Ele não é um código de pagamento.";
+        } catch {
+            document.getElementById("tour-demo-pix-texto")?.select();
+            if (status) status.textContent = "Selecione o texto de exemplo para copiá-lo. Ele não é um código de pagamento.";
+        }
+    }
+
+    function definirMargensRolagem(target, safe) {
+        const originalTop = target.style.scrollMarginTop;
+        const originalBottom = target.style.scrollMarginBottom;
+        target.style.scrollMarginTop = `${safe.top + 16}px`;
+        target.style.scrollMarginBottom = `${safe.bottom + 16}px`;
+        return () => {
+            target.style.scrollMarginTop = originalTop;
+            target.style.scrollMarginBottom = originalBottom;
+        };
+    }
+
+    function esperarRolagemEstabilizar(target, signal, { quietMs = 120, maxMs = 1500 } = {}) {
+        return new Promise(resolve => {
+            let quietTimer = null;
+            let maxTimer = null;
+            let finished = false;
+            const containers = [window];
+            for (let ancestor = target.parentElement; ancestor; ancestor = ancestor.parentElement) {
+                const style = getComputedStyle(ancestor);
+                const scrollable = /auto|scroll|overlay/.test(`${style.overflowX} ${style.overflowY}`) &&
+                    (ancestor.scrollHeight > ancestor.clientHeight || ancestor.scrollWidth > ancestor.clientWidth);
+                if (scrollable) containers.push(ancestor);
+            }
+            const cleanup = () => {
+                clearTimeout(quietTimer);
+                clearTimeout(maxTimer);
+                containers.forEach(container => {
+                    container.removeEventListener("scroll", onScroll);
+                    container.removeEventListener("scrollend", finish);
+                });
+                signal?.removeEventListener("abort", finish);
+            };
+            const finish = () => {
+                if (finished) return;
+                finished = true;
+                cleanup();
+                resolve();
+            };
+            const onScroll = () => {
+                clearTimeout(quietTimer);
+                quietTimer = setTimeout(finish, quietMs);
+            };
+            containers.forEach(container => {
+                container.addEventListener("scroll", onScroll, { passive: true });
+                container.addEventListener("scrollend", finish, { once: true });
+            });
+            maxTimer = setTimeout(finish, maxMs);
+            quietTimer = setTimeout(finish, quietMs);
+            signal?.addEventListener("abort", finish, { once: true });
+            if (signal?.aborted) finish();
+        });
+    }
 
     /* =====================================================
        ATUALIZAR POSIÇÃO
     ===================================================== */
 
     function atualizarPosicao() {
-
-        if (!elementoAtual) {
-            return;
-        }
 
         const destaque =
             document.getElementById(
@@ -1169,10 +1193,33 @@ const API_URL = await getAPI_URL();
         }
 
 
-        const rect =
-            elementoAtual.getBoundingClientRect();
-
-        if (rect.width === 0 && rect.height === 0) {
+        const rect = elementoAtual && isTourTargetVisible(elementoAtual, window)
+            ? elementoAtual.getBoundingClientRect()
+            : null;
+        const layout = getTourShieldLayout(
+            window.innerWidth,
+            window.innerHeight,
+            rect,
+            caixaInformacional ? TOUR_STEP_MODE.INFORMATIONAL : TOUR_STEP_MODE.INTERACTIVE,
+            8
+        );
+        for (const [region, area] of Object.entries(layout)) {
+            const shield = document.querySelector(`[data-tour-shield="${region}"]`);
+            if (!shield) continue;
+            shield.style.left = `${area.left}px`;
+            shield.style.top = `${area.top}px`;
+            shield.style.width = `${area.width}px`;
+            shield.style.height = `${area.height}px`;
+        }
+        destaque.hidden = !rect;
+        if (!rect) {
+            caixa.dataset.tourPosition = "center";
+            caixa.classList.add("tour-compacto");
+            caixa.style.maxHeight = "calc(100dvh - 16px)";
+            caixa.style.overflowY = "auto";
+            caixa.style.left = `${Math.max(12, (window.innerWidth - caixa.offsetWidth) / 2)}px`;
+            caixa.style.top = `${Math.max(12, (window.innerHeight - caixa.offsetHeight) / 2)}px`;
+            caixa.style.bottom = "auto";
             return;
         }
 
@@ -1200,102 +1247,74 @@ const API_URL = await getAPI_URL();
            POSICIONAMENTO DA CAIXA
         ================================================ */
 
-        const margemCaixa = 24;
-
         const caixaWidth =
             caixa.offsetWidth;
 
-        const caixaHeight =
-            caixa.offsetHeight;
+        const placement = getTourTooltipPlacement(
+            window.innerWidth,
+            window.innerHeight,
+            rect,
+            { width: caixaWidth, height: Math.max(caixa.offsetHeight, caixa.scrollHeight) },
+            medirAreaSeguraTour(elementoAtual),
+            16
+        );
+        caixa.dataset.tourPosition = placement.position;
+        caixa.classList.toggle("tour-compacto", placement.compact);
+        caixa.style.left = `${placement.left}px`;
+        caixa.style.top = `${placement.top}px`;
+        caixa.style.right = "auto";
+        caixa.style.bottom = "auto";
+        caixa.style.maxHeight = placement.compact ? `${placement.height}px` : "";
+        caixa.style.overflowY = placement.compact ? "auto" : "";
 
+    }
 
-        let left =
-            rect.left +
-            rect.width / 2 -
-            caixaWidth / 2;
-
-        left =
-            Math.max(
-                16,
-                left
-            );
-
-        left =
-            Math.min(
-                window.innerWidth -
-                caixaWidth -
-                16,
-                left
-            );
-
-
-        const espacoAbaixo =
-            window.innerHeight -
-            rect.bottom;
-
-        const espacoAcima =
-            rect.top;
-
-
-        let top;
-
-
-        /* ================================================
-           ABAIXO
-        ================================================ */
-
-        if (
-            espacoAbaixo >=
-            caixaHeight + margemCaixa
-        ) {
-
-            top =
-                rect.bottom +
-                margemCaixa;
-
+    function medirAreaSeguraTour(target) {
+        const insets = { top: 8, right: 8, bottom: 8, left: 8 };
+        const elements = document.querySelectorAll("header.navbar, header[role='banner'], footer, #footer");
+        for (const element of elements) {
+            if (target && element.contains(target)) continue;
+            const style = getComputedStyle(element);
+            if (style.position !== "fixed" && style.position !== "sticky") continue;
+            if (style.display === "none" || style.visibility === "hidden") continue;
+            const rect = element.getBoundingClientRect();
+            if (rect.width <= 0 || rect.height <= 0) continue;
+            const spansViewportWidth = rect.width >= window.innerWidth * 0.75;
+            const isNarrowSidePanel = rect.width < window.innerWidth * 0.5 && rect.height >= window.innerHeight * 0.5;
+            if (spansViewportWidth && rect.top <= 2 && rect.bottom > insets.top) insets.top = Math.ceil(rect.bottom + 12);
+            if (spansViewportWidth && rect.bottom >= window.innerHeight - 2 && rect.top < window.innerHeight - insets.bottom) {
+                insets.bottom = Math.ceil(window.innerHeight - rect.top + 12);
+            }
+            if (isNarrowSidePanel && rect.left <= 2 && rect.right > insets.left) insets.left = Math.ceil(rect.right + 12);
+            if (isNarrowSidePanel && rect.right >= window.innerWidth - 2 && rect.left < window.innerWidth - insets.right) {
+                insets.right = Math.ceil(window.innerWidth - rect.left + 12);
+            }
         }
+        return insets;
+    }
 
-
-        /* ================================================
-           ACIMA
-        ================================================ */
-
-        else if (
-            espacoAcima >=
-            caixaHeight + margemCaixa
-        ) {
-
-            top =
-                rect.top -
-                caixaHeight -
-                margemCaixa;
-
+    function observarLayoutTour(alvo) {
+        const caixa = document.getElementById("tour-caixa");
+        containersRolagemTour.forEach(container => container.removeEventListener("scroll", atualizarPosicao));
+        containersRolagemTour = [];
+        for (let ancestor = alvo?.parentElement; ancestor; ancestor = ancestor.parentElement) {
+            const style = getComputedStyle(ancestor);
+            const scrollable = /auto|scroll|overlay/.test(`${style.overflowX} ${style.overflowY}`) &&
+                (ancestor.scrollHeight > ancestor.clientHeight || ancestor.scrollWidth > ancestor.clientWidth);
+            if (scrollable) {
+                ancestor.addEventListener("scroll", atualizarPosicao, { passive: true });
+                containersRolagemTour.push(ancestor);
+            }
         }
-
-
-        /* ================================================
-           MOBILE / SEM ESPAÇO
-        ================================================ */
-
-        else {
-
-            top =
-                window.innerHeight -
-                caixaHeight -
-                16;
-
+        if (typeof ResizeObserver === "function") {
+            if (!tourLayoutObserver) {
+                tourLayoutObserver = new ResizeObserver(() => window.requestAnimationFrame(atualizarPosicao));
+                if (caixa) tourLayoutObserver.observe(caixa);
+            }
+            if (alvoObservado && alvoObservado !== alvo) tourLayoutObserver.unobserve(alvoObservado);
+            if (alvo && alvoObservado !== alvo) tourLayoutObserver.observe(alvo);
+            alvoObservado = alvo || null;
         }
-
-
-        caixa.style.left =
-            `${left}px`;
-
-        caixa.style.top =
-            `${Math.max(16, top)}px`;
-
-        caixa.style.bottom =
-            "auto";
-
     }
 
 
@@ -1323,17 +1342,11 @@ const API_URL = await getAPI_URL();
 
         if (estado && estado.ativo) {
 
-            const proxima =
-                SEQUENCIA_TOUR_COMPLETO[
-                estado.indice + 1
-                ];
+            const proxima = getNextTourRoute(estado.indice);
 
             if (proxima) {
 
-                salvarEstadoTourCompleto({
-                    ativo: true,
-                    indice: estado.indice + 1
-                });
+                salvarEstadoTourCompleto(createTourProgress(estado.indice + 1, 0));
 
                 window.location.href =
                     proxima.url;
@@ -1374,22 +1387,66 @@ const API_URL = await getAPI_URL();
             estado.indice > 0
         ) {
 
-            const anterior =
-                SEQUENCIA_TOUR_COMPLETO[
-                estado.indice - 1
-                ];
+            const anterior = getPreviousTourRoute(estado.indice);
 
-            salvarEstadoTourCompleto({
-                ativo: true,
-                indice: estado.indice - 1,
-                comecarNaUltimaEtapa: true
-            });
+            salvarEstadoTourCompleto(createTourProgress(estado.indice - 1, "last"));
 
             window.location.href =
                 anterior.url;
 
         }
 
+    }
+
+    function setTemporaryTargetTabindex(target, mode) {
+        restaurarTabindexAlvo?.();
+        restaurarTabindexAlvo = null;
+        if (!target || mode !== TOUR_STEP_MODE.INTERACTIVE) return;
+        const hadTabindex = target.hasAttribute("tabindex");
+        const previousTabindex = target.getAttribute("tabindex");
+        const needsTabindex = !target.matches("button,a,input,select,textarea,[tabindex]:not([tabindex='-1'])");
+        target.classList.add("tour-alvo-foco");
+        if (needsTabindex) target.setAttribute("tabindex", "-1");
+        restaurarTabindexAlvo = () => {
+            if (needsTabindex) {
+                if (hadTabindex) target.setAttribute("tabindex", previousTabindex);
+                else target.removeAttribute("tabindex");
+            }
+            target.classList.remove("tour-alvo-foco");
+            restaurarTabindexAlvo = null;
+        };
+    }
+
+    function focarEtapa() {
+        // A etapa continua com foco nos controles do tour; campos de texto não abrem o teclado móvel sozinhos.
+        if (document.activeElement?.closest?.("#tour-caixa")) return;
+        document.getElementById("tour-fechar")?.focus({ preventScroll: true });
+    }
+
+    function tratarTeclasTour(event) {
+        const overlay = document.getElementById("tour-overlay");
+        if (!overlay) return;
+        if (event.key === "Escape") {
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            finalizarTour();
+            return;
+        }
+        if (event.key !== "Tab") return;
+
+        const selector = "button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex='-1'])";
+        const controls = [...overlay.querySelectorAll(selector)];
+        const interactiveTargets = !caixaInformacional && elementoAtual && isTourTargetVisible(elementoAtual, window)
+            ? [...(elementoAtual.matches(selector) ? [elementoAtual] : elementoAtual.querySelectorAll(selector))]
+            : [];
+        const focusables = [...new Set([...controls, ...interactiveTargets])].filter(element => !element.hidden && element.getClientRects().length > 0);
+        if (!focusables.length) return;
+        const activeIndex = focusables.indexOf(document.activeElement);
+        const nextIndex = event.shiftKey
+            ? activeIndex <= 0 ? focusables.length - 1 : activeIndex - 1
+            : activeIndex < 0 || activeIndex === focusables.length - 1 ? 0 : activeIndex + 1;
+        event.preventDefault();
+        focusables[nextIndex].focus();
     }
 
 
@@ -1414,6 +1471,18 @@ const API_URL = await getAPI_URL();
         );
 
         limparEstadoTourCompleto();
+        targetResolutionController?.abort();
+        targetResolutionController = null;
+        restaurarMargensRolagem?.();
+        restaurarMargensRolagem = null;
+        renderEtapaId++;
+        tourLayoutObserver?.disconnect();
+        tourLayoutObserver = null;
+        alvoObservado = null;
+        containersRolagemTour.forEach(container => container.removeEventListener("scroll", atualizarPosicao));
+        containersRolagemTour = [];
+        restaurarTabindexAlvo?.();
+        document.removeEventListener("keydown", tratarTeclasTour, true);
 
 
         setTimeout(() => {
@@ -1421,6 +1490,8 @@ const API_URL = await getAPI_URL();
             overlay.remove();
 
             elementoAtual = null;
+            focoAnterior?.focus?.({ preventScroll: true });
+            focoAnterior = null;
 
         }, 220);
 
@@ -1518,15 +1589,7 @@ const API_URL = await getAPI_URL();
                 return;
             }
 
-            clearTimeout(
-                resizeTimer
-            );
-
-            resizeTimer =
-                setTimeout(
-                    atualizarPosicao,
-                    100
-                );
+            atualizarPosicao();
 
         }
     );
@@ -1554,64 +1617,57 @@ const API_URL = await getAPI_URL();
         { passive: true }
     );
 
-    function retomarTourCompletoSeNecessario() {
+    window.visualViewport?.addEventListener("resize", () => {
+        if (document.getElementById("tour-overlay")) {
+            window.requestAnimationFrame(() => window.requestAnimationFrame(atualizarPosicao));
+        }
+    }, { passive: true });
 
-        const estado =
-            lerEstadoTourCompleto();
-
-        if (!estado || !estado.ativo) {
+    function retomarTourCompletoSeNecessario({ restauradoPeloHistorico = false } = {}) {
+        const estado = lerEstadoTourCompleto();
+        if (!estado?.ativo) {
+            if (restauradoPeloHistorico && document.getElementById("tour-overlay")) finalizarTour();
             return;
         }
 
-        const pagina =
-            identificarPagina();
-
-        const itemEsperado =
-            SEQUENCIA_TOUR_COMPLETO[
-            estado.indice
-            ];
-
-        if (
-            !itemEsperado ||
-            itemEsperado.pagina !== pagina
-        ) {
-
+        const reconciliacao = reconcileTourProgress(estado, identificarPagina());
+        if (reconciliacao.action !== "resume") {
             limparEstadoTourCompleto();
-
+            if (restauradoPeloHistorico && document.getElementById("tour-overlay")) finalizarTour();
             return;
-
         }
 
-        const iniciar = () => {
+        const progresso = reconciliacao.progress;
+        salvarEstadoTourCompleto(progresso);
 
-            setTimeout(() => {
-
-                iniciarTour({
-                    comecarNaUltimaEtapa:
-                        !!estado.comecarNaUltimaEtapa
-                });
-
-            }, 350);
-
-        };
-
-        if (document.readyState === "complete") {
-
-            iniciar();
-
-        } else {
-
-            window.addEventListener(
-                "load",
-                iniciar,
-                { once: true }
-            );
-
+        // A página pode voltar do back-forward cache com o overlay antigo já no DOM.
+        if (restauradoPeloHistorico) {
+            document.getElementById("tour-overlay")?.remove();
+            targetResolutionController?.abort();
+            targetResolutionController = null;
+            restaurarMargensRolagem?.();
+            restaurarMargensRolagem = null;
+            document.removeEventListener("keydown", tratarTeclasTour, true);
+            restaurarTabindexAlvo?.();
+            containersRolagemTour.forEach(container => container.removeEventListener("scroll", atualizarPosicao));
+            containersRolagemTour = [];
+            renderEtapaId++;
+            elementoAtual = null;
         }
 
+        const iniciar = () => iniciarTour({ etapaInicial: progresso.etapa });
+
+        if (document.readyState === "complete") iniciar();
+        else window.addEventListener("load", iniciar, { once: true });
     }
 
     retomarTourCompletoSeNecessario();
+
+    window.addEventListener("pageshow", evento => {
+        if (evento.persisted) {
+            retomarTourCompletoSeNecessario({ restauradoPeloHistorico: true });
+        }
+    });
 
 
     /* =====================================================
